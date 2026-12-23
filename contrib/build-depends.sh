@@ -192,12 +192,10 @@ build_bdb() {
     (
         cd "$SRC/db-4.8.30.NC"
         patch -p1 < "$ROOT/contrib/patches/bdb-cxx11.diff"
-        bdb_extra=()
         bdb_cflags="$C_RELAX"
         bdb_cxxflags="-fPIC -std=c++11 $C_RELAX"
         if [ -n "${MSYSTEM:-}" ]; then
             patch -p1 < "$ROOT/contrib/patches/bdb-mingw.diff"
-            bdb_extra+=(--enable-mingw)
             # MinGW has no sys/uio.h; keep a stub on the include path if
             # configure still emits the Unix include.
             mkdir -p "$SRC/win-compat/sys"
@@ -218,13 +216,18 @@ EOF
         fi
         mkdir -p build_unix
         cd build_unix
+        bdb_configure=(
+            --prefix="$PREFIX"
+            --enable-cxx
+            --disable-shared
+            --disable-replication
+            --with-pic
+        )
+        if [ -n "${MSYSTEM:-}" ]; then
+            bdb_configure+=(--enable-mingw)
+        fi
         ../dist/configure \
-            --prefix="$PREFIX" \
-            --enable-cxx \
-            --disable-shared \
-            --disable-replication \
-            --with-pic \
-            "${bdb_extra[@]}" \
+            "${bdb_configure[@]}" \
             CC="$CC" \
             CXX="$CXX" \
             CFLAGS="$bdb_cflags" \
@@ -260,7 +263,8 @@ boost_toolset_args() {
         return 0
     fi
     if [ -n "${MSYSTEM:-}" ]; then
-        BOOST_B2_ARGS+=(toolset=gcc target-os=windows)
+        # Keep install properties consistent; mixed 32/64 models clash on Windows.
+        BOOST_B2_ARGS+=(toolset=gcc target-os=windows address-model=64 architecture=x86)
     fi
     BOOST_B2_ARGS+=(cxxflags="-std=c++11 -fPIC" cflags="-fPIC")
 }
