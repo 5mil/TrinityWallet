@@ -45,9 +45,10 @@ DEFS=-D_MT -DWIN32 -D_WINDOWS -DBOOST_THREAD_USE_LIB -DBOOST_SPIRIT_THREADSAFE
 DEBUGFLAGS=-g
 CFLAGS=-mthreads -O2 -std=gnu++11 -Wall -Wextra -Wformat -Wformat-security -Wno-unused-parameter \
     -Wno-deprecated-declarations $(DEBUGFLAGS) $(DEFS) $(INCLUDEPATHS)
-# ASLR, DEP, large address aware. Static libgcc/libstdc++ so the exe runs
+# ASLR and DEP. --large-address-aware is a 32-bit flag and current
+# MinGW ld rejects it. Static libgcc/libstdc++ so the exe runs
 # outside the MSYS2 environment.
-LDFLAGS=-Wl,--dynamicbase -Wl,--nxcompat -Wl,--large-address-aware -static-libgcc -static-libstdc++
+LDFLAGS=-Wl,--dynamicbase -Wl,--nxcompat -static-libgcc -static-libstdc++
 
 TESTDEFS = -DTEST_DATA_DIR=$(abspath test/data)
 
