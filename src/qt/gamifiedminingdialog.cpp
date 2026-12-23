@@ -14,6 +14,8 @@
 #include "util.h"
 #include "init.h"
 #include "bitcoinrpc.h"
+#include "wallet.h"
+#include "fees.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -298,7 +300,7 @@ double GamifiedMiningDialog::getNetworkHashrate()
     // Estimate network hashrate from difficulty
     // Network hashrate ≈ difficulty * 2^32 / block_time
     double difficulty = getCurrentDifficulty();
-    double blockTime = 150.0; // 2.5 minutes in seconds
+    double blockTime = (double)TARGET_BLOCK_SPACING; // consensus spacing is 1 minute
     return (difficulty * 4294967296.0) / blockTime;
 }
 
@@ -338,7 +340,7 @@ QString GamifiedMiningDialog::calculateExpectedTime()
     
     // Expected blocks to find one = 1 / probability
     // Time = expected_blocks * block_time
-    double blockTime = 150.0; // 2.5 minutes
+    double blockTime = (double)TARGET_BLOCK_SPACING; // consensus spacing is 1 minute
     double expectedBlocks = 100.0 / chance;
     int64_t seconds = (int64_t)(expectedBlocks * blockTime);
     
@@ -424,8 +426,43 @@ void GamifiedMiningDialog::updateStatistics()
         miningStatusLabel->setStyleSheet("font-size: 14pt; font-weight: bold; color: #cc6600;");
     }
     
-    // Update blocks found
-    blocksFoundLabel->setText(tr("Blocks Found: ") + QString::number(blocksFound) + " 🏆");
+    // Update blocks found from wallet coinbases and their maturity
+    int nFound = 0;
+    int nImmature = 0;
+    int64_t nLastBlockTime = 0;
+    if (pwalletMain)
+    {
+        LOCK2(cs_main, pwalletMain->cs_wallet);
+        for (map<uint256, CWalletTx>::const_iterator it = pwalletMain->mapWallet.begin();
+             it != pwalletMain->mapWallet.end(); ++it)
+        {
+            const CWalletTx& wtx = it->second;
+            if (!wtx.IsCoinBase())
+                continue;
+            if (!pwalletMain->IsMine(wtx))
+                continue;
+            int nDepth = wtx.GetDepthInMainChain();
+            if (nDepth <= 0)
+                continue;
+            nFound++;
+            if (nDepth < COINBASE_MATURITY)
+                nImmature++;
+            int64_t nTime = wtx.GetTxTime();
+            if (nTime > nLastBlockTime)
+                nLastBlockTime = nTime;
+        }
+    }
+    blocksFound = nFound;
+    if (nImmature > 0)
+        blocksFoundLabel->setText(tr("Blocks Found: ") + QString::number(blocksFound) +
+                                  tr(" 🏆 (%1 immature, %2 conf to mature)").arg(nImmature).arg(COINBASE_MATURITY));
+    else
+        blocksFoundLabel->setText(tr("Blocks Found: ") + QString::number(blocksFound) + " 🏆");
+
+    if (nLastBlockTime > 0)
+        lastBlockLabel->setText(tr("Last Block: ") + QDateTime::fromTime_t((uint)nLastBlockTime).toString());
+    else
+        lastBlockLabel->setText(tr("Last Block: Never"));
 }
 
 void GamifiedMiningDialog::updateDisplay()
@@ -465,12 +502,19 @@ void GamifiedMiningDialog::startMining()
     // Start mining
     int threads = threadCountSpin->value();
     int algo = algoCombo->currentIndex();
+    if (!SetMiningAlgo(algo))
+    {
+        QMessageBox::warning(this, tr("Cannot Start Mining"),
+            tr("Unknown mining algorithm."));
+        return;
+    }
     
     // Set thread count
     mapArgs["-genproclimit"] = QString::number(threads).toStdString();
     
-    // Enable mining
+    // Enable mining with the algorithm selected in the dialog
     mapArgs["-gen"] = "1";
+    GenerateBitcoins(false, pwalletMain);
     GenerateBitcoins(true, pwalletMain);
     
     isMining = true;
@@ -530,7 +574,17 @@ void GamifiedMiningDialog::onThreadsChanged(int threads)
 
 void GamifiedMiningDialog::onAlgoChanged(int index)
 {
-    // Algorithm changed, recalculate everything
+    if (!SetMiningAlgo(index))
+        return;
+
+    // If mining is already running, restart so miner threads pick up the new algorithm
+    if (isMining && pwalletMain)
+    {
+        GenerateBitcoins(false, pwalletMain);
+        GenerateBitcoins(true, pwalletMain);
+        LogPrintf("Restarted mining with algorithm %d\n", index);
+    }
+
     updateDisplay();
     
     LogPrintf("Mining algorithm changed to %d\n", index);

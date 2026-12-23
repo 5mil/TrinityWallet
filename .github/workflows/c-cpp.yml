@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, cursor/phase0-stabilize-ci-0a32]
 
 jobs:
   linux:

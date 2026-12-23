@@ -3,12 +3,21 @@
 
 #include <QDialog>
 
+#include "coincontrol.h"
+
 namespace Ui {
     class SendCoinsDialog;
 }
 class WalletModel;
 class SendCoinsEntry;
 class SendCoinsRecipient;
+
+QT_BEGIN_NAMESPACE
+class QComboBox;
+class QCheckBox;
+class QSpinBox;
+class QLabel;
+QT_END_NAMESPACE
 
 QT_BEGIN_NAMESPACE
 class QUrl;
@@ -45,11 +54,20 @@ private:
     Ui::SendCoinsDialog *ui;
     WalletModel *model;
     bool fNewRecipientAllowed;
+    CCoinControl coinControl;
+    QComboBox *feeTargetCombo;
+    QCheckBox *customFeeCheck;
+    QSpinBox *customFeeSpin;
+    QLabel *feeEstimateLabel;
+    void updateFeeEstimate();
 
 private slots:
     void on_sendButton_clicked();
     void removeEntry(SendCoinsEntry* entry);
     void updateDisplayUnit();
+    void onFeeTargetChanged(int index);
+    void onCustomFeeToggled(bool checked);
+    void onCustomFeeChanged(int value);
 };
 
 #endif // SENDCOINSDIALOG_H

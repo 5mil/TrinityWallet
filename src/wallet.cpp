@@ -8,7 +8,11 @@
 #include "crypter.h"
 #include "ui_interface.h"
 #include "base58.h"
+#include "coincontrol.h"
+#include "fees.h"
 #include <boost/algorithm/string/replace.hpp>
+#include <openssl/rand.h>
+#include <openssl/crypto.h>
 
 using namespace std;
 
@@ -33,6 +37,11 @@ CPubKey CWallet::GenerateNewKey()
 
     RandAddSeedPerfmon();
     CKey secret;
+    unsigned char vchSeed[32];
+    if (!GetStrongRandBytes(vchSeed, sizeof(vchSeed)))
+        throw std::runtime_error("CWallet::GenerateNewKey() : GetStrongRandBytes failed");
+    RAND_add(vchSeed, sizeof(vchSeed), sizeof(vchSeed));
+    OPENSSL_cleanse(vchSeed, sizeof(vchSeed));
     secret.MakeNewKey(fCompressed);
 
     // Compressed public keys were introduced in version 0.6.0
@@ -1158,10 +1167,53 @@ bool CWallet::SelectCoinsMinConf(int64 nTargetValue, int nConfMine, int nConfThe
     return true;
 }
 
-bool CWallet::SelectCoins(int64 nTargetValue, set<pair<const CWalletTx*,unsigned int> >& setCoinsRet, int64& nValueRet) const
+bool CWallet::SelectCoins(int64 nTargetValue, set<pair<const CWalletTx*,unsigned int> >& setCoinsRet, int64& nValueRet, const CCoinControl* coinControl) const
 {
     vector<COutput> vCoins;
     AvailableCoins(vCoins);
+
+    if (coinControl && coinControl->HasSelected())
+    {
+        setCoinsRet.clear();
+        nValueRet = 0;
+        vector<COutPoint> vSelected;
+        coinControl->ListSelected(vSelected);
+        set<COutPoint> setSelected(vSelected.begin(), vSelected.end());
+
+        BOOST_FOREACH(const COutput& out, vCoins)
+        {
+            COutPoint outpt(out.tx->GetHash(), out.i);
+            if (setSelected.count(outpt))
+            {
+                setCoinsRet.insert(make_pair(out.tx, out.i));
+                nValueRet += out.tx->vout[out.i].nValue;
+            }
+        }
+
+        if (nValueRet >= nTargetValue)
+            return true;
+        if (!coinControl->fAllowOtherInputs)
+            return false;
+
+        // Fill the remainder from other available coins
+        set<pair<const CWalletTx*,unsigned int> > setOther;
+        int64 nOther = 0;
+        int64 nRemaining = nTargetValue - nValueRet;
+        vector<COutput> vOther;
+        BOOST_FOREACH(const COutput& out, vCoins)
+        {
+            COutPoint outpt(out.tx->GetHash(), out.i);
+            if (!setSelected.count(outpt))
+                vOther.push_back(out);
+        }
+        if (!(SelectCoinsMinConf(nRemaining, 1, 6, vOther, setOther, nOther) ||
+              SelectCoinsMinConf(nRemaining, 1, 1, vOther, setOther, nOther) ||
+              SelectCoinsMinConf(nRemaining, 0, 1, vOther, setOther, nOther)))
+            return false;
+        setCoinsRet.insert(setOther.begin(), setOther.end());
+        nValueRet += nOther;
+        return nValueRet >= nTargetValue;
+    }
 
     return (SelectCoinsMinConf(nTargetValue, 1, 6, vCoins, setCoinsRet, nValueRet) ||
             SelectCoinsMinConf(nTargetValue, 1, 1, vCoins, setCoinsRet, nValueRet) ||
@@ -1172,7 +1224,8 @@ bool CWallet::SelectCoins(int64 nTargetValue, set<pair<const CWalletTx*,unsigned
 
 
 bool CWallet::CreateTransaction(const vector<pair<CScript, int64> >& vecSend,
-                                CWalletTx& wtxNew, CReserveKey& reservekey, int64& nFeeRet, std::string& strFailReason)
+                                CWalletTx& wtxNew, CReserveKey& reservekey, int64& nFeeRet, std::string& strFailReason,
+                                CCoinControl* coinControl)
 {
     int64 nValue = 0;
     BOOST_FOREACH (const PAIRTYPE(CScript, int64)& s, vecSend)
@@ -1195,7 +1248,16 @@ bool CWallet::CreateTransaction(const vector<pair<CScript, int64> >& vecSend,
     {
         LOCK2(cs_main, cs_wallet);
         {
-            nFeeRet = nTransactionFee;
+            int64 nFeeRatePerKb = nTransactionFee;
+            if (coinControl)
+            {
+                if (coinControl->fUseCustomFee && coinControl->nCustomFeeRate > 0)
+                    nFeeRatePerKb = coinControl->nCustomFeeRate;
+                else if (coinControl->fUseConfirmTarget)
+                    nFeeRatePerKb = feeEstimator.EstimateFee(coinControl->nConfirmTarget);
+            }
+
+            nFeeRet = nFeeRatePerKb;
             while (true)
             {
                 wtxNew.vin.clear();
@@ -1219,7 +1281,7 @@ bool CWallet::CreateTransaction(const vector<pair<CScript, int64> >& vecSend,
                 // Choose coins to use
                 set<pair<const CWalletTx*,unsigned int> > setCoins;
                 int64 nValueIn = 0;
-                if (!SelectCoins(nTotalValue, setCoins, nValueIn))
+                if (!SelectCoins(nTotalValue, setCoins, nValueIn, coinControl))
                 {
                     strFailReason = _("Insufficient funds");
                     return false;
@@ -1305,13 +1367,21 @@ bool CWallet::CreateTransaction(const vector<pair<CScript, int64> >& vecSend,
                 dPriority /= nBytes;
 
                 // Check that enough fee is included
-                int64 nPayFee = nTransactionFee * (1 + (int64)nBytes / 1000);
+                int64 nPayFee = nFeeRatePerKb * (1 + (int64)nBytes / 1000);
                 bool fAllowFree = AllowFree(dPriority);
                 int64 nMinFee = GetMinFee(wtxNew, fAllowFree, GMF_SEND);
                 if (nFeeRet < max(nPayFee, nMinFee))
                 {
                     nFeeRet = max(nPayFee, nMinFee);
                     continue;
+                }
+
+                if (coinControl)
+                {
+                    coinControl->nEstimatedFee = nFeeRet;
+                    coinControl->nEstimatedFeeRate = nFeeRatePerKb;
+                    coinControl->nEstimatedSize = nBytes;
+                    coinControl->nEstimatedConfTime = feeEstimator.EstimateConfirmationTime(nFeeRatePerKb > 0 ? nFeeRatePerKb : nMinFee);
                 }
 
                 // Fill vtxPrev by copying from previous transactions vtxPrev
@@ -1326,11 +1396,12 @@ bool CWallet::CreateTransaction(const vector<pair<CScript, int64> >& vecSend,
 }
 
 bool CWallet::CreateTransaction(CScript scriptPubKey, int64 nValue,
-                                CWalletTx& wtxNew, CReserveKey& reservekey, int64& nFeeRet, std::string& strFailReason)
+                                CWalletTx& wtxNew, CReserveKey& reservekey, int64& nFeeRet, std::string& strFailReason,
+                                CCoinControl* coinControl)
 {
     vector< pair<CScript, int64> > vecSend;
     vecSend.push_back(make_pair(scriptPubKey, nValue));
-    return CreateTransaction(vecSend, wtxNew, reservekey, nFeeRet, strFailReason);
+    return CreateTransaction(vecSend, wtxNew, reservekey, nFeeRet, strFailReason, coinControl);
 }
 
 // Call after CreateTransaction unless you want to abort

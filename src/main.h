@@ -48,6 +48,8 @@ static const int64 MAX_MONEY = 200000000 * COIN;
 inline bool MoneyRange(int64 nValue) { return (nValue >= 0 && nValue <= MAX_MONEY); }
 /** Coinbase transaction outputs can only be spent after this number of new blocks (network rule) */
 static const int COINBASE_MATURITY = 100;
+/** Consensus target spacing in seconds (1 minute). For RPC/UI estimates only. */
+static const int64 TARGET_BLOCK_SPACING = 60;
 /** Threshold for nLockTime: below this value it is interpreted as block number, otherwise as UNIX timestamp. */
 static const unsigned int LOCKTIME_THRESHOLD = 500000000; // Tue Nov  5 00:53:20 1985 UTC
 /** Maximum number of script-checking threads allowed */
@@ -65,6 +67,9 @@ extern CScript COINBASE_FLAGS;
 
 
 extern int miningAlgo;
+/** Switch the local miner to algo (ALGO_SHA256D/SCRYPT/GROESTL). Non-consensus. */
+bool SetMiningAlgo(int algo);
+int GetMiningAlgo();
 
 
 extern CCriticalSection cs_main;

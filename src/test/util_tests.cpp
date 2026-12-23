@@ -1,4 +1,5 @@
 #include <vector>
+#include <cstring>
 #include <boost/test/unit_test.hpp>
 #include <boost/foreach.hpp>
 
@@ -259,6 +260,49 @@ BOOST_AUTO_TEST_CASE(util_IsHex)
     BOOST_CHECK(!IsHex("eleven"));
     BOOST_CHECK(!IsHex("00xx00"));
     BOOST_CHECK(!IsHex("0x0000"));
+}
+
+BOOST_AUTO_TEST_CASE(util_GetStrongRandBytes)
+{
+    unsigned char buf1[32];
+    unsigned char buf2[32];
+    memset(buf1, 0, sizeof(buf1));
+    memset(buf2, 0, sizeof(buf2));
+
+    BOOST_CHECK(GetStrongRandBytes(buf1, sizeof(buf1)));
+    BOOST_CHECK(GetStrongRandBytes(buf2, sizeof(buf2)));
+
+    bool fAllZero = true;
+    for (unsigned int i = 0; i < sizeof(buf1); i++)
+    {
+        if (buf1[i] != 0)
+            fAllZero = false;
+    }
+    BOOST_CHECK(!fAllZero);
+    BOOST_CHECK(memcmp(buf1, buf2, sizeof(buf1)) != 0);
+
+    BOOST_CHECK(GetStrongRandBytes(buf1, 0));
+    BOOST_CHECK(!GetStrongRandBytes(NULL, 16));
+}
+
+BOOST_AUTO_TEST_CASE(util_SanitizeString)
+{
+    BOOST_CHECK_EQUAL(SanitizeString("TrinityWallet:1.1.0"), "TrinityWallet:1.1.0");
+    BOOST_CHECK_EQUAL(SanitizeString(string("/Satoshi:0.8.6/\n")), string("/Satoshi:0.8.6/\n"));
+
+    string strBad;
+    strBad.push_back('/');
+    strBad.push_back('E');
+    strBad.push_back('v');
+    strBad.push_back('i');
+    strBad.push_back('l');
+    strBad.push_back(0x01);
+    strBad.push_back(0x1b);
+    strBad.push_back('/');
+    string strSafe = SanitizeString(strBad);
+    BOOST_CHECK(strSafe.find('\x01') == string::npos);
+    BOOST_CHECK(strSafe.find('\x1b') == string::npos);
+    BOOST_CHECK_EQUAL(strSafe, "/Evil??/");
 }
 
 BOOST_AUTO_TEST_CASE(util_seed_insecure_rand)

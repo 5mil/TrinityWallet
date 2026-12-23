@@ -208,5 +208,8 @@ public:
 };
 
 bool BackupWallet(const CWallet& wallet, const std::string& strDest);
+/** Copy wallet.dat into backups/ when this client is newer than the last recorded version.
+ *  Returns true on fresh wallets (nothing to back up) and never changes the BDB 4.8 format. */
+bool BackupWalletIfClientUpgraded(const std::string& strWalletFile);
 
 #endif // BITCOIN_WALLETDB_H

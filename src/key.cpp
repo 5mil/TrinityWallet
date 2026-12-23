@@ -5,8 +5,12 @@
 #include <openssl/ecdsa.h>
 #include <openssl/rand.h>
 #include <openssl/obj_mac.h>
+#include <openssl/crypto.h>
 
 #include "key.h"
+#include "util.h"
+
+#include <stdexcept>
 
 
 // anonymous namespace with local implementation code (OpenSSL interaction)
@@ -284,7 +288,11 @@ bool CKey::Check(const unsigned char *vch) {
 
 void CKey::MakeNewKey(bool fCompressedIn) {
     do {
-        RAND_bytes(vch, sizeof(vch));
+        if (!GetStrongRandBytes(vch, sizeof(vch))) {
+            OPENSSL_cleanse(vch, sizeof(vch));
+            fValid = false;
+            throw std::runtime_error("CKey::MakeNewKey(): GetStrongRandBytes failed");
+        }
     } while (!Check(vch));
     fValid = true;
     fCompressed = fCompressedIn;

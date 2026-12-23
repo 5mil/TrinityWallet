@@ -21,6 +21,7 @@
 #include <boost/random/mersenne_twister.hpp>
 #include <boost/random/uniform_int_distribution.hpp>
 #include "scrypt.h"
+#include "fees.h"
 
 using namespace std;
 using namespace boost;
@@ -80,6 +81,22 @@ int64 nHPSTimerStart = 0;
 int64 nTransactionFee = 0;
 
 int miningAlgo = ALGO_SHA256D;
+static CCriticalSection cs_miningAlgo;
+
+int GetMiningAlgo()
+{
+    LOCK(cs_miningAlgo);
+    return miningAlgo;
+}
+
+bool SetMiningAlgo(int algo)
+{
+    if (algo < 0 || algo >= NUM_ALGOS)
+        return false;
+    LOCK(cs_miningAlgo);
+    miningAlgo = algo;
+    return true;
+}
 
 
 
@@ -1870,6 +1887,18 @@ bool ConnectBlock(CBlock& block, CValidationState& state, CBlockIndex* pindex, C
         return true;
     }
 
+    // Record observed fee rates for estimatefee. Failures must never affect consensus.
+    if (!fJustCheck)
+    {
+        try {
+            feeEstimator.ProcessBlock(pindex->nHeight, block, view);
+        } catch (const std::exception& e) {
+            LogPrintf("feeEstimator.ProcessBlock failed: %s\n", e.what());
+        } catch (...) {
+            LogPrintf("feeEstimator.ProcessBlock failed\n");
+        }
+    }
+
     bool fScriptChecks = pindex->nHeight >= Checkpoints::GetTotalBlocksEstimate();
 
     // Do not allow blocks that contain transactions which 'overwrite' older transactions,
@@ -3447,7 +3476,10 @@ bool static ProcessMessage(CNode* pfrom, string strCommand, CDataStream& vRecv)
         if (!vRecv.empty())
             vRecv >> addrFrom >> nNonce;
         if (!vRecv.empty())
+        {
             vRecv >> pfrom->strSubVer;
+            pfrom->strSubVer = SanitizeString(pfrom->strSubVer);
+        }
         if (!vRecv.empty())
             vRecv >> pfrom->nStartingHeight;
         if (!vRecv.empty())
@@ -3515,7 +3547,7 @@ bool static ProcessMessage(CNode* pfrom, string strCommand, CDataStream& vRecv)
 
         pfrom->fSuccessfullyConnected = true;
 
-        printf("receive version message: version %d, blocks=%d, us=%s, them=%s, peer=%s\n", pfrom->nVersion, pfrom->nStartingHeight, addrMe.ToString().c_str(), addrFrom.ToString().c_str(), pfrom->addr.ToString().c_str());
+        printf("receive version message: %s: version %d, blocks=%d, us=%s, them=%s, peer=%s\n", SanitizeString(pfrom->strSubVer).c_str(), pfrom->nVersion, pfrom->nStartingHeight, addrMe.ToString().c_str(), addrFrom.ToString().c_str(), pfrom->addr.ToString().c_str());
 
         cPeerBlockCounts.input(pfrom->nStartingHeight);
     }
@@ -5177,7 +5209,8 @@ void static ThreadBitcoinMiner(CWallet *pwallet)
     
     try 
     {
-        switch (miningAlgo)
+        int nAlgo = GetMiningAlgo();
+        switch (nAlgo)
         {
             case ALGO_SHA256D:
                 BitcoinMiner(pwallet);
@@ -5187,6 +5220,9 @@ void static ThreadBitcoinMiner(CWallet *pwallet)
                 break;
             case ALGO_GROESTL:
                 GenericMiner(pwallet, ALGO_GROESTL);
+                break;
+            default:
+                BitcoinMiner(pwallet);
                 break;
         }
     }

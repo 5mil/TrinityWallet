@@ -99,7 +99,7 @@ Value estimatefee(const Array& params, bool fHelp)
             "{\n"
             "  \"feerate\": n,            (numeric) Estimated fee-per-kilobyte in satoshis\n"
             "  \"blocks\": n              (numeric) Number of blocks used for estimate\n"
-            "  \"timeminutes\": n         (numeric) Estimated time in minutes (assumes 2.5 min blocks)\n"
+            "  \"timeminutes\": n         (numeric) Estimated time in minutes (1 minute blocks)\n"
             "}\n"
             "\nExample:\n"
             "trinityd estimatefee 6");
@@ -113,7 +113,7 @@ Value estimatefee(const Array& params, bool fHelp)
     Object result;
     result.push_back(Pair("feerate", (boost::int64_t)nFeeRate));
     result.push_back(Pair("blocks", nBlocks));
-    result.push_back(Pair("timeminutes", (double)nBlocks * 2.5));
+    result.push_back(Pair("timeminutes", BlocksToMinutes(nBlocks)));
 
     return result;
 }

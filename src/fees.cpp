@@ -35,41 +35,73 @@ CBlockPolicyEstimator::CBlockPolicyEstimator(int64 minFeeRate)
 {
 }
 
-void CBlockPolicyEstimator::ProcessBlock(int nBlockHeight, const std::vector<const CTransaction*>& vtx)
+void CBlockPolicyEstimator::TrimHistory(int nBlockHeight)
+{
+    int nOldestKeep = nBlockHeight - HISTORY_BLOCKS;
+    for (map<int, int64>::iterator it = mapBlockFees.begin(); it != mapBlockFees.end(); )
+    {
+        if (it->first <= nOldestKeep)
+            mapBlockFees.erase(it++);
+        else
+            ++it;
+    }
+    for (map<int, int>::iterator it = mapBlockTxCount.begin(); it != mapBlockTxCount.end(); )
+    {
+        if (it->first <= nOldestKeep)
+            mapBlockTxCount.erase(it++);
+        else
+            ++it;
+    }
+}
+
+void CBlockPolicyEstimator::RecordBlockFeeRates(int nBlockHeight, const std::vector<int64>& vFeeRates)
 {
     LOCK(cs_feeEstimator);
-    
-    if (vtx.empty())
+
+    if (vFeeRates.empty())
         return;
-    
-    // Calculate fees for this block
-    int64 nTotalFees = 0;
-    int nTxCount = 0;
-    
-    for (vector<const CTransaction*>::const_iterator it = vtx.begin(); it != vtx.end(); ++it)
+
+    vector<int64> vSorted = vFeeRates;
+    sort(vSorted.begin(), vSorted.end());
+    int64 nMedian = vSorted[vSorted.size() / 2];
+    if (nMedian < nMinFeeRate)
+        nMedian = nMinFeeRate;
+
+    mapBlockFees[nBlockHeight] = nMedian;
+    mapBlockTxCount[nBlockHeight] = (int)vFeeRates.size();
+    TrimHistory(nBlockHeight);
+}
+
+void CBlockPolicyEstimator::ProcessBlock(int nBlockHeight, const CBlock& block, CCoinsViewCache& view)
+{
+    vector<int64> vFeeRates;
+
+    for (unsigned int i = 0; i < block.vtx.size(); i++)
     {
-        const CTransaction& tx = **it;
-        
-        // Skip coinbase
+        const CTransaction& tx = block.vtx[i];
         if (tx.IsCoinBase())
             continue;
-            
-        // For now, we'll use a simple heuristic
-        // In a real implementation, we'd track actual fees paid
-        nTxCount++;
-    }
-    
-    if (nTxCount > 0) {
-        // Store block statistics
-        mapBlockTxCount[nBlockHeight] = nTxCount;
-        
-        // Clean up old data
-        if (mapBlockTxCount.size() > HISTORY_BLOCKS) {
-            int nOldestBlock = nBlockHeight - HISTORY_BLOCKS;
-            mapBlockTxCount.erase(nOldestBlock);
-            mapBlockFees.erase(nOldestBlock);
+        if (!view.HaveInputs(tx))
+            continue;
+
+        int64 nFee = 0;
+        try {
+            nFee = view.GetValueIn(tx) - GetValueOut(tx);
+        } catch (const std::exception&) {
+            continue;
         }
+        if (nFee < 0)
+            continue;
+
+        unsigned int nBytes = ::GetSerializeSize(tx, SER_NETWORK, PROTOCOL_VERSION);
+        if (nBytes == 0)
+            continue;
+
+        int64 nFeeRate = (nFee * 1000) / nBytes;
+        vFeeRates.push_back(nFeeRate);
     }
+
+    RecordBlockFeeRates(nBlockHeight, vFeeRates);
 }
 
 int64 CBlockPolicyEstimator::CalculateMedianFee(int nBlocks) const
@@ -79,20 +111,30 @@ int64 CBlockPolicyEstimator::CalculateMedianFee(int nBlocks) const
     if (mapBlockFees.empty())
         return nDefaultFeeRate;
     
-    vector<int64> vFees;
+    vector<pair<int, int64> > vFees;
     for (map<int, int64>::const_iterator it = mapBlockFees.begin(); 
          it != mapBlockFees.end(); ++it)
     {
-        vFees.push_back(it->second);
+        vFees.push_back(make_pair(it->first, it->second));
     }
     
     if (vFees.empty())
         return nDefaultFeeRate;
-    
+
+    // Prefer the most recent nBlocks samples when a target is given
     sort(vFees.begin(), vFees.end());
+    if (nBlocks > 0 && (int)vFees.size() > nBlocks)
+        vFees.erase(vFees.begin(), vFees.end() - nBlocks);
+
+    vector<int64> vRates;
+    vRates.reserve(vFees.size());
+    for (unsigned int i = 0; i < vFees.size(); i++)
+        vRates.push_back(vFees[i].second);
+    
+    sort(vRates.begin(), vRates.end());
     
     // Return median
-    return vFees[vFees.size() / 2];
+    return vRates[vRates.size() / 2];
 }
 
 int64 CBlockPolicyEstimator::EstimateFee(int nBlocks) const
@@ -106,7 +148,7 @@ int64 CBlockPolicyEstimator::EstimateFee(int nBlocks) const
         nBlocks = 25;
     
     // If we don't have enough data, return default
-    if (mapBlockFees.size() < 3)
+    if (mapBlockFees.size() < MIN_HISTORY_BLOCKS)
         return nDefaultFeeRate;
     
     // Calculate median fee from recent blocks
@@ -159,6 +201,19 @@ int CBlockPolicyEstimator::EstimateConfirmationTime(int64 nFeeRate) const
     } else {
         return 25; // More than 25 blocks
     }
+}
+
+unsigned int CBlockPolicyEstimator::GetHistoryCount() const
+{
+    LOCK(cs_feeEstimator);
+    return mapBlockFees.size();
+}
+
+void CBlockPolicyEstimator::Clear()
+{
+    LOCK(cs_feeEstimator);
+    mapBlockFees.clear();
+    mapBlockTxCount.clear();
 }
 
 void CBlockPolicyEstimator::Write()

@@ -413,13 +413,13 @@ bool AppInit2(boost::thread_group& threadGroup)
     std::string strAlgo = GetArg("-algo", "sha256d");
     transform(strAlgo.begin(),strAlgo.end(),strAlgo.begin(),::tolower);
     if (strAlgo == "sha" || strAlgo == "sha256" || strAlgo == "sha256d")
-        miningAlgo = ALGO_SHA256D;
+        SetMiningAlgo(ALGO_SHA256D);
     else if (strAlgo == "scrypt")
-        miningAlgo = ALGO_SCRYPT;
+        SetMiningAlgo(ALGO_SCRYPT);
     else if (strAlgo == "groestl" || strAlgo == "groestlsha2")
-        miningAlgo = ALGO_GROESTL;
+        SetMiningAlgo(ALGO_GROESTL);
     else
-        miningAlgo = ALGO_SHA256D;
+        SetMiningAlgo(ALGO_SHA256D);
     
     // Make sure enough file descriptors are available
     int nBind = std::max((int)mapArgs.count("-bind"), 1);
@@ -858,6 +858,10 @@ bool AppInit2(boost::thread_group& threadGroup)
     uiInterface.InitMessage(_("Loading wallet..."));
 
     nStart = GetTimeMillis();
+    // Snapshot an existing wallet.dat before this client version may rewrite it.
+    // Fresh wallets skip the copy; BDB 4.8 format is unchanged.
+    BackupWalletIfClientUpgraded(strWalletFile);
+
     bool fFirstRun = true;
     pwalletMain = new CWallet(strWalletFile);
     DBErrors nLoadWalletRet = pwalletMain->LoadWallet(fFirstRun);

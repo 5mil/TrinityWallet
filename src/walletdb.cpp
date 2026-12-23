@@ -5,8 +5,11 @@
 
 #include "walletdb.h"
 #include "wallet.h"
+#include "clientversion.h"
+#include "version.h"
 #include <boost/version.hpp>
 #include <boost/filesystem.hpp>
+#include <boost/filesystem/fstream.hpp>
 
 using namespace std;
 using namespace boost;
@@ -613,6 +616,62 @@ bool BackupWallet(const CWallet& wallet, const string& strDest)
         MilliSleep(100);
     }
     return false;
+}
+
+bool BackupWalletIfClientUpgraded(const string& strWalletFile)
+{
+    namespace fs = boost::filesystem;
+
+    fs::path pathWallet = GetDataDir() / strWalletFile;
+    if (!fs::exists(pathWallet))
+        return true; // Fresh install: nothing to back up
+
+    fs::path pathBackups = GetDataDir() / "backups";
+    fs::path pathVersion = pathBackups / "last_client_version";
+
+    int nLastVersion = 0;
+    if (fs::exists(pathVersion))
+    {
+        try {
+            fs::ifstream fileVersion(pathVersion);
+            fileVersion >> nLastVersion;
+        } catch (const std::exception& e) {
+            printf("Warning: could not read %s (%s)\n", pathVersion.string().c_str(), e.what());
+            nLastVersion = 0;
+        }
+    }
+
+    if (nLastVersion >= CLIENT_VERSION)
+        return true;
+
+    try {
+        fs::create_directories(pathBackups);
+
+        // Flush BDB logs so the copied wallet.dat is self-contained
+        bitdb.CloseDb(strWalletFile);
+        bitdb.CheckpointLSN(strWalletFile);
+
+        string strBackupName = strprintf("wallet-%d-%" PRI64d ".dat", CLIENT_VERSION, GetTime());
+        fs::path pathDest = pathBackups / strBackupName;
+#if BOOST_VERSION >= 104000
+        fs::copy_file(pathWallet, pathDest, fs::copy_option::overwrite_if_exists);
+#else
+        fs::copy_file(pathWallet, pathDest);
+#endif
+        printf("Backed up %s to %s before client upgrade to %d\n",
+               pathWallet.string().c_str(), pathDest.string().c_str(), CLIENT_VERSION);
+
+        fs::ofstream fileVersion(pathVersion);
+        fileVersion << CLIENT_VERSION << "\n";
+        return true;
+    } catch (const fs::filesystem_error& e) {
+        printf("Warning: automatic wallet backup failed: %s\n", e.what());
+        // Do not fail startup; the original wallet is left untouched
+        return true;
+    } catch (const std::exception& e) {
+        printf("Warning: automatic wallet backup failed: %s\n", e.what());
+        return true;
+    }
 }
 
 //

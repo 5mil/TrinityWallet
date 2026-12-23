@@ -222,7 +222,8 @@ int GetRandInt(int nMax);
 uint64 GetRand(uint64 nMax);
 uint256 GetRandHash();
 void GetRandBytes(unsigned char* buf, int num);
-void GetStrongRandBytes(unsigned char* buf, int num);
+/** Fill buf with cryptographically strong random bytes. Returns false if the CSPRNG fails. */
+bool GetStrongRandBytes(unsigned char* buf, int num);
 int64 GetTime();
 void SetMockTime(int64 nMockTimeIn);
 int64 GetAdjustedTime();

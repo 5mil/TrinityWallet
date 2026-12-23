@@ -4,6 +4,7 @@
 
 #include "net.h"
 #include "bitcoinrpc.h"
+#include "util.h"
 
 using namespace json_spirit;
 using namespace std;
@@ -55,7 +56,7 @@ Value getpeerinfo(const Array& params, bool fHelp)
         obj.push_back(Pair("bytesrecv", (boost::int64_t)stats.nRecvBytes));
         obj.push_back(Pair("conntime", (boost::int64_t)stats.nTimeConnected));
         obj.push_back(Pair("version", stats.nVersion));
-        obj.push_back(Pair("subver", stats.strSubVer));
+        obj.push_back(Pair("subver", SanitizeString(stats.strSubVer)));
         obj.push_back(Pair("inbound", stats.fInbound));
         obj.push_back(Pair("startingheight", stats.nStartingHeight));
         obj.push_back(Pair("banscore", stats.nMisbehavior));
