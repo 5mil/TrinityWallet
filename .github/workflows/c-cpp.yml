@@ -178,6 +178,7 @@ jobs:
 
       - name: Qt unit tests
         run: |
+          set -e
           export PATH="$PWD/depends/prefix/lib:$PATH"
           rm -rf build
           qmake-qt5 -o Makefile.qt USE_UPNP=- BITCOIN_QT_TEST=1 \
@@ -190,11 +191,19 @@ jobs:
             trinity-qt.pro
           make -f Makefile.qt -j"$(nproc)"
           export QT_QPA_PLATFORM=offscreen
-          if [ -x ./release/trinity-qt_test.exe ]; then
-            ./release/trinity-qt_test.exe
+          export PATH="/ucrt64/bin:$PATH"
+          test_bin=""
+          if [ -f ./release/trinity-qt_test.exe ]; then
+            test_bin=./release/trinity-qt_test.exe
+          elif [ -f ./trinity-qt_test.exe ]; then
+            test_bin=./trinity-qt_test.exe
           else
-            ./trinity-qt_test.exe
+            echo "trinity-qt_test.exe was not built"
+            exit 1
           fi
+          "$test_bin" -o qt-unit-tests.txt,txt
+          cat qt-unit-tests.txt
+          grep -q "Totals:" qt-unit-tests.txt
 
   macos:
     name: macOS
