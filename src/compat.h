@@ -26,11 +26,15 @@
 #include <ifaddrs.h>
 #endif
 
+#ifndef WIN32
 typedef u_int SOCKET;
+#endif
 #ifdef WIN32
 #define MSG_NOSIGNAL        0
 #define MSG_DONTWAIT        0
+#ifndef _SOCKLEN_T
 typedef int socklen_t;
+#endif
 #else
 #include "errno.h"
 #define WSAGetLastError()   errno
