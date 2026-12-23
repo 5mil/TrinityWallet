@@ -163,7 +163,8 @@ GitHub Actions builds `trinityd` and `trinity-qt` on Linux, Windows (MSYS2 UCRT6
 - `contrib/build-depends.sh` — zlib, OpenSSL 1.0.2u, Berkeley DB 4.8.30.NC, Boost 1.71 (SHA-256 verified)
 - `contrib/patches/bdb-cxx11.diff` — renames BDB atomics that collide with C++11 / GCC builtins
 - `contrib/patches/boost-pthread-stack-min.diff` — glibc 2.34+ `PTHREAD_STACK_MIN` is not a preprocessor constant
-- `contrib/patches/openssl-1.0.2u-darwin-arm64.diff` — OpenSSL 1.0.2u Configure target for Apple Silicon
+- `contrib/patches/bdb-mingw.diff` — MinGW pthread_t fixes for Berkeley DB 4.8
+- OpenSSL 1.0.2u Apple Silicon Configure targets are inserted by `contrib/build-depends.sh`
 
 ## License
 

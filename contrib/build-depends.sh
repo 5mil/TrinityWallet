@@ -164,7 +164,10 @@ build_openssl() {
             perl ./Configure "$target" --prefix="$ospfx" --openssldir="$ospfx/ssl" no-shared no-zlib no-ssl2 no-ssl3 -fPIC
         elif [ "$UNAME_S" = "Darwin" ]; then
             if ! grep -q 'darwin64-arm64-cc' Configure; then
-                patch -p1 < "$ROOT/contrib/patches/openssl-1.0.2u-darwin-arm64.diff"
+                # Insert Apple Silicon targets next to the existing darwin64 lines.
+                # A context diff is brittle here because Configure escapes $(SHLIB_*).
+                perl -i -pe 'if (/^"darwin64-x86_64-cc"/ && !$done++) { $_ .= qq{"darwin64-arm64-cc","cc:-arch arm64 -O3 -DL_ENDIAN -Wall::-D_REENTRANT:MACOSX:-Wl,-search_paths_first%:SIXTY_FOUR_BIT_LONG RC4_CHUNK DES_INT DES_UNROLL:\${no_asm}:dlfcn:darwin-shared:-fPIC -fno-common:-arch arm64 -dynamiclib:.\\\$(SHLIB_MAJOR).\\\$(SHLIB_MINOR).dylib",\n} }' Configure
+                perl -i -pe 'if (/^"debug-darwin64-x86_64-cc"/ && !$done++) { $_ .= qq{"debug-darwin64-arm64-cc","cc:-arch arm64 -ggdb -g2 -O0 -DL_ENDIAN -Wall::-D_REENTRANT:MACOSX:-Wl,-search_paths_first%:SIXTY_FOUR_BIT_LONG RC4_CHUNK DES_INT DES_UNROLL:\${no_asm}:dlfcn:darwin-shared:-fPIC -fno-common:-arch arm64 -dynamiclib:.\\\$(SHLIB_MAJOR).\\\$(SHLIB_MINOR).dylib",\n} }' Configure
             fi
             if [ "$UNAME_M" = "arm64" ]; then
                 perl ./Configure darwin64-arm64-cc --prefix="$ospfx" --openssldir="$ospfx/ssl" no-shared no-zlib no-ssl2 no-ssl3 no-asm -fPIC
@@ -189,6 +192,30 @@ build_bdb() {
     (
         cd "$SRC/db-4.8.30.NC"
         patch -p1 < "$ROOT/contrib/patches/bdb-cxx11.diff"
+        bdb_extra=()
+        bdb_cflags="$C_RELAX"
+        bdb_cxxflags="-fPIC -std=c++11 $C_RELAX"
+        if [ -n "${MSYSTEM:-}" ]; then
+            patch -p1 < "$ROOT/contrib/patches/bdb-mingw.diff"
+            bdb_extra+=(--enable-mingw)
+            # MinGW has no sys/uio.h; keep a stub on the include path if
+            # configure still emits the Unix include.
+            mkdir -p "$SRC/win-compat/sys"
+            if [ ! -f "$SRC/win-compat/sys/uio.h" ]; then
+                cat > "$SRC/win-compat/sys/uio.h" <<'EOF'
+#ifndef TRINITY_SYS_UIO_H
+#define TRINITY_SYS_UIO_H
+#include <stddef.h>
+struct iovec {
+    void *iov_base;
+    size_t iov_len;
+};
+#endif
+EOF
+            fi
+            bdb_cflags="$bdb_cflags -I$SRC/win-compat"
+            bdb_cxxflags="$bdb_cxxflags -I$SRC/win-compat"
+        fi
         mkdir -p build_unix
         cd build_unix
         ../dist/configure \
@@ -197,10 +224,11 @@ build_bdb() {
             --disable-shared \
             --disable-replication \
             --with-pic \
+            "${bdb_extra[@]}" \
             CC="$CC" \
             CXX="$CXX" \
-            CFLAGS="$C_RELAX" \
-            CXXFLAGS="-fPIC -std=c++11 $C_RELAX"
+            CFLAGS="$bdb_cflags" \
+            CXXFLAGS="$bdb_cxxflags"
         make -j"$JOBS"
         make install
     )
