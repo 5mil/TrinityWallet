@@ -17,9 +17,10 @@ This tree includes the non-consensus wallet update from
 (December 2025). Block and transaction rules are the same.
 
 - Categorized logging: `trinityd -debug=net` or `-debug=net,mempool`. `LogPrintf` always logs.
-- `estimatefee <blocks>` and `estimatepriority <blocks>` on RPC.
-- Coin control can set a confirmation target or a custom fee rate.
-- Qt menu **Settings → Solo Mining Adventure**: hardware profile, three algorithms, block odds, and a warning before `setgenerate`.
+- `estimatefee <blocks>` and `estimatepriority <blocks>` on RPC. Fee rates come from recently connected blocks, with a default fallback when history is short. Time estimates use the 1-minute target spacing.
+- Send can set a confirmation target or a custom fee rate (sat/KB).
+- Qt menu **Settings → Solo Mining Adventure**: hardware profile, runtime algorithm switching, block odds, and a wallet-backed blocks-found / maturity counter.
+- `GetStrongRandBytes` uses the OS/OpenSSL CSPRNG and fails if entropy is unavailable. Existing `wallet.dat` files are copied into `backups/` before a newer client version loads them.
 
 `NON_CONSENSUS_UPGRADES.md` is the original write-up of those changes.
 

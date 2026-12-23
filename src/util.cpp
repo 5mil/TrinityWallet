@@ -46,6 +46,9 @@ namespace boost {
 #include <stdarg.h>
 
 #ifdef WIN32
+#include <windows.h>
+#include <wincrypt.h>
+#include <bcrypt.h>
 #ifdef _MSC_VER
 #pragma warning(disable:4786)
 #pragma warning(disable:4804)
@@ -211,30 +214,53 @@ void GetRandBytes(unsigned char* buf, int num)
     }
 }
 
-void GetStrongRandBytes(unsigned char* buf, int num)
+bool GetStrongRandBytes(unsigned char* buf, int num)
 {
-    // Use OpenSSL's random number generator, which is cryptographically secure
-    if (RAND_bytes(buf, num) != 1) {
-        LogPrintf("GetStrongRandBytes: OpenSSL RAND_bytes() failed.\n");
-        // Fallback to system entropy if available
-        #ifndef WIN32
-        FILE* f = fopen("/dev/urandom", "r");
-        if (f) {
-            size_t bytesRead = fread(buf, 1, num, f);
-            fclose(f);
-            if (bytesRead != (size_t)num) {
-                // Critical failure - could not get random bytes
-                LogPrintf("GetStrongRandBytes: Failed to read %d bytes from /dev/urandom (got %zu).\n", num, bytesRead);
-                // As a last resort, mix in some data, but this is not ideal
-                for (int i = 0; i < num; i++) {
-                    buf[i] ^= (GetTime() >> (i % 8)) & 0xFF;
-                }
-            }
-        } else {
-            LogPrintf("GetStrongRandBytes: Failed to open /dev/urandom.\n");
-        }
-        #endif
+    if (num <= 0)
+        return true;
+    if (buf == NULL)
+        return false;
+
+    // Primary source: OpenSSL CSPRNG
+    if (RAND_bytes(buf, num) == 1)
+        return true;
+
+    LogPrintf("GetStrongRandBytes: OpenSSL RAND_bytes() failed.\n");
+
+#ifdef WIN32
+    // Windows: BCryptGenRandom is the preferred system CSPRNG
+    NTSTATUS status = BCryptGenRandom(NULL, buf, (ULONG)num, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+    if (BCRYPT_SUCCESS(status))
+        return true;
+
+    LogPrintf("GetStrongRandBytes: BCryptGenRandom failed (status=0x%08x).\n", (unsigned int)status);
+
+    HCRYPTPROV hProv = 0;
+    if (CryptAcquireContext(&hProv, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT))
+    {
+        BOOL ok = CryptGenRandom(hProv, (DWORD)num, buf);
+        CryptReleaseContext(hProv, 0);
+        if (ok)
+            return true;
     }
+    LogPrintf("GetStrongRandBytes: CryptGenRandom failed.\n");
+#else
+    FILE* f = fopen("/dev/urandom", "rb");
+    if (f) {
+        size_t bytesRead = fread(buf, 1, num, f);
+        fclose(f);
+        if (bytesRead == (size_t)num)
+            return true;
+        LogPrintf("GetStrongRandBytes: Failed to read %d bytes from /dev/urandom (got %zu).\n", num, bytesRead);
+    } else {
+        LogPrintf("GetStrongRandBytes: Failed to open /dev/urandom.\n");
+    }
+#endif
+
+    // Never fall back to clock bits or other predictable material.
+    OPENSSL_cleanse(buf, num);
+    LogPrintf("GetStrongRandBytes: CSPRNG unavailable; refusing to produce insecure bytes.\n");
+    return false;
 }
 
 

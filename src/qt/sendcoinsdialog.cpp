@@ -9,15 +9,27 @@
 #include "guiutil.h"
 #include "askpassphrasedialog.h"
 #include "base58.h"
+#include "fees.h"
+#include "util.h"
 
 #include <QMessageBox>
 #include <QTextDocument>
 #include <QScrollBar>
+#include <QComboBox>
+#include <QCheckBox>
+#include <QSpinBox>
+#include <QLabel>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
 
 SendCoinsDialog::SendCoinsDialog(QWidget *parent) :
     QDialog(parent),
     ui(new Ui::SendCoinsDialog),
-    model(0)
+    model(0),
+    feeTargetCombo(0),
+    customFeeCheck(0),
+    customFeeSpin(0),
+    feeEstimateLabel(0)
 {
     ui->setupUi(this);
 
@@ -31,6 +43,40 @@ SendCoinsDialog::SendCoinsDialog(QWidget *parent) :
 
     connect(ui->addButton, SIGNAL(clicked()), this, SLOT(addEntry()));
     connect(ui->clearButton, SIGNAL(clicked()), this, SLOT(clear()));
+
+    // Fee target / custom fee controls (Qt 5 Widgets)
+    QVBoxLayout *mainLayout = qobject_cast<QVBoxLayout*>(layout());
+    if (mainLayout)
+    {
+        QHBoxLayout *feeLayout = new QHBoxLayout();
+        feeLayout->addWidget(new QLabel(tr("Confirmation target:")));
+        feeTargetCombo = new QComboBox(this);
+        feeTargetCombo->addItem(tr("Wallet default fee"), 0);
+        feeTargetCombo->addItem(tr("Next block (~1 min)"), 1);
+        feeTargetCombo->addItem(tr("Fast (~3 min)"), 3);
+        feeTargetCombo->addItem(tr("Standard (~6 min)"), 6);
+        feeTargetCombo->addItem(tr("Economy (~12 min)"), 12);
+        feeLayout->addWidget(feeTargetCombo);
+
+        customFeeCheck = new QCheckBox(tr("Custom fee (sat/KB)"), this);
+        feeLayout->addWidget(customFeeCheck);
+        customFeeSpin = new QSpinBox(this);
+        customFeeSpin->setRange(1000, 10000000);
+        customFeeSpin->setSingleStep(1000);
+        customFeeSpin->setValue(20000);
+        customFeeSpin->setEnabled(false);
+        feeLayout->addWidget(customFeeSpin);
+
+        feeEstimateLabel = new QLabel(tr("Fee: wallet default"), this);
+        feeLayout->addWidget(feeEstimateLabel);
+        feeLayout->addStretch();
+
+        mainLayout->insertLayout(1, feeLayout);
+
+        connect(feeTargetCombo, SIGNAL(currentIndexChanged(int)), this, SLOT(onFeeTargetChanged(int)));
+        connect(customFeeCheck, SIGNAL(toggled(bool)), this, SLOT(onCustomFeeToggled(bool)));
+        connect(customFeeSpin, SIGNAL(valueChanged(int)), this, SLOT(onCustomFeeChanged(int)));
+    }
 
     fNewRecipientAllowed = true;
 }
@@ -121,7 +167,7 @@ void SendCoinsDialog::on_sendButton_clicked()
         return;
     }
 
-    WalletModel::SendCoinsReturn sendstatus = model->sendCoins(recipients);
+    WalletModel::SendCoinsReturn sendstatus = model->sendCoins(recipients, &coinControl);
     switch(sendstatus.status)
     {
     case WalletModel::InvalidAddress:
@@ -326,4 +372,58 @@ void SendCoinsDialog::updateDisplayUnit()
         // Update labelBalance with the current balance and the current unit
         ui->labelBalance->setText(BitcoinUnits::formatWithUnit(model->getOptionsModel()->getDisplayUnit(), model->getBalance()));
     }
+}
+
+void SendCoinsDialog::updateFeeEstimate()
+{
+    if (!feeEstimateLabel)
+        return;
+
+    if (coinControl.fUseCustomFee && coinControl.nCustomFeeRate > 0)
+    {
+        feeEstimateLabel->setText(tr("Fee rate: %1 sat/KB").arg(coinControl.nCustomFeeRate));
+    }
+    else if (coinControl.fUseConfirmTarget)
+    {
+        int64 nFeeRate = feeEstimator.EstimateFee(coinControl.nConfirmTarget);
+        feeEstimateLabel->setText(tr("Estimated fee: %1 sat/KB (~%2 min)")
+            .arg(nFeeRate)
+            .arg(BlocksToMinutes(coinControl.nConfirmTarget), 0, 'f', 1));
+    }
+    else
+    {
+        feeEstimateLabel->setText(tr("Fee: wallet default"));
+    }
+}
+
+void SendCoinsDialog::onFeeTargetChanged(int index)
+{
+    if (!feeTargetCombo)
+        return;
+    int nTarget = feeTargetCombo->itemData(index).toInt();
+    if (nTarget <= 0)
+        coinControl.ClearConfirmTarget();
+    else
+        coinControl.SetConfirmTarget(nTarget);
+    updateFeeEstimate();
+}
+
+void SendCoinsDialog::onCustomFeeToggled(bool checked)
+{
+    if (checked && customFeeSpin)
+        coinControl.SetCustomFeeRate(customFeeSpin->value());
+    else
+        coinControl.UseEstimatedFee();
+    if (customFeeSpin)
+        customFeeSpin->setEnabled(checked);
+    if (feeTargetCombo)
+        feeTargetCombo->setEnabled(!checked);
+    updateFeeEstimate();
+}
+
+void SendCoinsDialog::onCustomFeeChanged(int value)
+{
+    if (customFeeCheck && customFeeCheck->isChecked())
+        coinControl.SetCustomFeeRate(value);
+    updateFeeEstimate();
 }

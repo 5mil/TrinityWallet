@@ -10,9 +10,21 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
+class CBlock;
 class CBlockIndex;
+class CCoinsViewCache;
 class CTransaction;
+
+/** Trinity consensus target spacing is 1 minute. Used by RPC/UI time estimates. */
+static const int64 TARGET_BLOCK_SPACING_SECONDS = 60;
+
+/** Convert a confirmation target in blocks to minutes using the real target spacing. */
+inline double BlocksToMinutes(int nBlocks)
+{
+    return (double)nBlocks * ((double)TARGET_BLOCK_SPACING_SECONDS / 60.0);
+}
 
 /** 
  * We want to be able to estimate fees that are needed for
@@ -53,15 +65,24 @@ private:
     
     /** How many blocks to keep statistics for */
     static const int HISTORY_BLOCKS = 25;
+
+    /** Minimum recorded blocks required before leaving the default fee */
+    static const unsigned int MIN_HISTORY_BLOCKS = 3;
     
     /** Calculate median fee from recent blocks */
     int64 CalculateMedianFee(int nBlocks) const;
+
+    /** Drop statistics older than HISTORY_BLOCKS from nBlockHeight */
+    void TrimHistory(int nBlockHeight);
     
 public:
     CBlockPolicyEstimator(int64 minFeeRate);
     
-    /** Process a new block to update fee estimates */
-    void ProcessBlock(int nBlockHeight, const std::vector<const CTransaction*>& vtx);
+    /** Process a connected block and record observed fee rates */
+    void ProcessBlock(int nBlockHeight, const CBlock& block, CCoinsViewCache& view);
+
+    /** Record already-computed per-transaction fee rates (satoshis per KB) */
+    void RecordBlockFeeRates(int nBlockHeight, const std::vector<int64>& vFeeRates);
     
     /** Estimate fee rate needed to confirm within nBlocks */
     int64 EstimateFee(int nBlocks) const;
@@ -71,6 +92,15 @@ public:
     
     /** Get minimum fee rate */
     int64 GetMinFeeRate() const { return nMinFeeRate; }
+
+    /** Get default fee rate used when history is insufficient */
+    int64 GetDefaultFeeRate() const { return nDefaultFeeRate; }
+
+    /** Number of blocks currently stored in the estimator */
+    unsigned int GetHistoryCount() const;
+
+    /** Clear recorded history (used by tests) */
+    void Clear();
     
     /** Write state to disk */
     void Write();
@@ -104,7 +134,7 @@ struct CCoinControlFeatures
     
     void SetNull()
     {
-        nConfTarget = 6;  // Default: confirm within 6 blocks (~1 hour)
+        nConfTarget = 6;  // Default: confirm within 6 blocks (~6 minutes)
         nCustomFeeRate = 0;
         nMinFeeRate = 1000;  // 1000 satoshis per KB minimum
     }
