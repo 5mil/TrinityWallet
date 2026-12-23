@@ -36,7 +36,16 @@ jobs:
       - name: version string
         run: |
           mkdir -p "$RUNNER_TEMP/tty"
-          ./src/trinityd -datadir="$RUNNER_TEMP/tty" -? | head -n 8
+          # trinityd -? prints help and exits 1.
+          set +e
+          ./src/trinityd -datadir="$RUNNER_TEMP/tty" -? > trinityd-help.txt
+          status=$?
+          set -e
+          head -n 8 trinityd-help.txt
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            exit "$status"
+          fi
+          grep -q "Trinity version" trinityd-help.txt
 
       - name: build trinity-qt
         run: |
@@ -128,7 +137,17 @@ jobs:
       - name: version string
         run: |
           mkdir -p "$RUNNER_TEMP/tty"
-          ./src/trinityd.exe -datadir="$RUNNER_TEMP/tty" -? | head -n 8
+          # trinityd -? prints help and exits 1. The MSYS2 shell enables
+          # pipefail, so piping that help into head fails the step.
+          set +e
+          ./src/trinityd.exe -datadir="$RUNNER_TEMP/tty" -? > trinityd-help.txt
+          status=$?
+          set -e
+          head -n 8 trinityd-help.txt
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            exit "$status"
+          fi
+          grep -q "Trinity version" trinityd-help.txt
 
       - name: build trinity-qt
         run: |
@@ -169,6 +188,7 @@ jobs:
             OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
             trinity-qt.pro
           mingw32-make -f Makefile.qt -j"$(nproc)"
+          export QT_QPA_PLATFORM=offscreen
           if [ -x ./release/trinity-qt_test.exe ]; then
             ./release/trinity-qt_test.exe
           else
@@ -177,9 +197,9 @@ jobs:
 
   macos:
     name: macOS
-    # macos-latest jobs on this repo have been cancelled while queued.
-    # macos-15 still has a Homebrew qt@5 bottle and is the previous GA image.
-    runs-on: macos-15
+    # qt@5 still bottles for macos-latest (macOS 26). Recent macos-15 jobs
+    # on this repo were cancelled in the queue without a runner.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -203,7 +223,16 @@ jobs:
       - name: version string
         run: |
           mkdir -p "$RUNNER_TEMP/tty"
-          ./src/trinityd -datadir="$RUNNER_TEMP/tty" -? | head -n 8
+          # trinityd -? prints help and exits 1.
+          set +e
+          ./src/trinityd -datadir="$RUNNER_TEMP/tty" -? > trinityd-help.txt
+          status=$?
+          set -e
+          head -n 8 trinityd-help.txt
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            exit "$status"
+          fi
+          grep -q "Trinity version" trinityd-help.txt
 
       - name: build trinity-qt
         run: |
