@@ -1,0 +1,43 @@
+src/*.exe
+src/trinity
+src/trinityd
+src/test_trinity
+.*.swp
+*.*~*
+*.bak
+*.rej
+*.orig
+*.o
+*.patch
+
+
+# Compilation and Qt preprocessor part
+*.qm
+trinity-qt
+Trinity-Qt.app
+
+# Unit-tests
+Makefile.test
+trinity-qt_test
+
+# Resources cpp
+qrc_*.cpp
+
+# Qt creator
+*.pro.user
+
+# Mac specific
+.DS_Store
+build
+
+# Built dependencies (see contrib/build-depends.sh). Not part of the source tree.
+depends/
+
+# LevelDB / daemon build products
+src/leveldb/**/*.o
+src/leveldb/*.a
+src/leveldb/build_config.mk
+src/obj/build.h
+src/obj/*.P
+src/obj/*.d
+
