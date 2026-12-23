@@ -293,6 +293,13 @@ build_boost() {
         if ! grep -q 'stack_min = static_cast' boost/thread/pthread/thread_data.hpp; then
             patch -p1 < "$ROOT/contrib/patches/boost-pthread-stack-min.diff"
         fi
+        # Clang 16+ rejects Boost 1.71 mpl::integral_c on enum types.
+        if ! grep -q '__cplusplus >= 201103L' boost/mpl/aux_/integral_wrapper.hpp; then
+            patch -p1 < "$ROOT/contrib/patches/boost-mpl-clang-enum.diff"
+        fi
+        if grep -q 'mpl::integral_c<int_float_mixture_enum' boost/numeric/conversion/detail/int_float_mixture.hpp; then
+            patch -p1 < "$ROOT/contrib/patches/boost-numeric-conversion-clang.diff"
+        fi
         # Boost 1.71 predates Apple Silicon: darwin.jam emits -arch arm.
         if [ "$UNAME_S" = "Darwin" ] && [ "$UNAME_M" = "arm64" ]; then
             if grep -q 'options = -arch arm ;' tools/build/src/tools/darwin.jam 2>/dev/null; then

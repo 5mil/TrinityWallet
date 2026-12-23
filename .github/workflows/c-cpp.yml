@@ -152,7 +152,8 @@ jobs:
       - name: build trinity-qt
         run: |
           export PATH="$PWD/depends/prefix/lib:$PATH"
-          qmake -o Makefile.qt USE_UPNP=- \
+          # MSYS2 renamed Qt 5 qmake to qmake-qt5 so it can coexist with Qt 6.
+          qmake-qt5 -o Makefile.qt USE_UPNP=- \
             BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
             BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
             BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
@@ -179,7 +180,7 @@ jobs:
         run: |
           export PATH="$PWD/depends/prefix/lib:$PATH"
           rm -rf build
-          qmake -o Makefile.qt USE_UPNP=- BITCOIN_QT_TEST=1 \
+          qmake-qt5 -o Makefile.qt USE_UPNP=- BITCOIN_QT_TEST=1 \
             BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
             BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
             BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
