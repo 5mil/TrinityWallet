@@ -2,6 +2,7 @@
 
 #include "fees.h"
 #include "main.h"
+#include "coincontrol.h"
 
 using namespace std;
 

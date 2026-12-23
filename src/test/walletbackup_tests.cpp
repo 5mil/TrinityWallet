@@ -3,6 +3,7 @@
 #include <boost/filesystem/fstream.hpp>
 
 #include "util.h"
+#include "wallet.h"
 #include "walletdb.h"
 #include "version.h"
 
