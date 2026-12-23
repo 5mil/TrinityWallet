@@ -58,7 +58,7 @@ make -j"$(nproc)"
 
 ```bash
 sudo apt-get install qtbase5-dev qtbase5-dev-tools qttools5-dev-tools
-qmake USE_UPNP=- \
+qmake -o Makefile.qt USE_UPNP=- \
   BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
   BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
   BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
@@ -66,7 +66,7 @@ qmake USE_UPNP=- \
   OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
   OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
   trinity-qt.pro
-make -j"$(nproc)"
+make -f Makefile.qt -j"$(nproc)"
 ./trinity-qt
 ```
 
@@ -74,10 +74,10 @@ QR codes in the receive dialog need `libqrencode` and `qmake USE_QRCODE=1` as we
 
 ## Windows (MSYS2)
 
-The Windows build is the same sources, compiled in the **MinGW64** shell (the one whose prompt says `MINGW64`). Do not use the plain `MSYS` shell: that produces binaries linked to `msys-2.0.dll`.
+The Windows build is the same sources, compiled in the **UCRT64** shell (the one whose prompt says `UCRT64`). Do not use the plain `MSYS` shell: that produces binaries linked to `msys-2.0.dll`. MSYS2 dropped Qt 5 from the older MinGW64 environment in 2026; UCRT64 still ships Qt 5.15.
 
 ```bash
-pacman -S --needed base-devel mingw-w64-x86_64-toolchain mingw-w64-x86_64-qt5
+pacman -S --needed base-devel mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-qt5-base mingw-w64-ucrt-x86_64-qt5-tools
 cd /c/path/to/TrinityWallet
 PREFIX="$PWD/depends/prefix" bash contrib/build-depends.sh
 make -C src -f makefile.mingw -j"$(nproc)" PREFIX="$PWD/depends/prefix"
@@ -87,7 +87,7 @@ Qt:
 
 ```bash
 export PATH="$(pwd)/depends/prefix/lib:$PATH"
-qmake USE_UPNP=- \
+qmake -o Makefile.qt USE_UPNP=- \
   BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
   BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
   BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
@@ -95,10 +95,40 @@ qmake USE_UPNP=- \
   OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
   OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
   trinity-qt.pro
-mingw32-make -j"$(nproc)"
+mingw32-make -f Makefile.qt -j"$(nproc)"
 ```
 
-This repository was compiled and smoke-tested on Linux. The MinGW makefile and the dependency script's `MINGW64` / `MINGW32` OpenSSL targets are the Windows path; they were not executed on a Windows machine here.
+## macOS
+
+Install the Xcode command-line tools (`xcode-select --install`) and Homebrew Qt 5.
+The dependency script builds zlib, OpenSSL 1.0.2, Berkeley DB 4.8 and Boost 1.71
+with clang into `depends/prefix`. Apple Silicon uses a `darwin64-arm64-cc`
+OpenSSL target (no assembly) and forces Boost to emit arm64 objects.
+
+```bash
+bash contrib/build-depends.sh
+make -j"$(sysctl -n hw.ncpu)"
+./src/trinityd -version
+```
+
+Qt:
+
+```bash
+brew install qt@5
+export PATH="$(brew --prefix qt@5)/bin:$PATH"
+qmake -o Makefile.qt USE_UPNP=- \
+  BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
+  BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
+  BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
+  BDB_LIB_PATH="$PWD/depends/prefix/lib" \
+  OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
+  OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
+  trinity-qt.pro
+make -f Makefile.qt -j"$(sysctl -n hw.ncpu)"
+open Trinity-Qt.app
+```
+
+## Using the daemon
 
 ## Using the daemon
 
@@ -122,16 +152,19 @@ server=1
 
 On Linux, `contrib/build-depends.sh` and `make` produce `src/trinityd`. A local start with listening and DNS seeding turned off reports protocol version 70001, genesis block `000003070f466e13150a395e05856c99c5f70f9934e1d1cc0aa6dd8024de7743`, and `getnewaddress` returns an address that starts with `D`.
 
-The Qt GUI and the MSYS2/MinGW build use these same sources. They were not compiled as part of that check.
+GitHub Actions builds `trinityd` and `trinity-qt` on Linux, Windows (MSYS2 UCRT64) and macOS, and runs the Boost and Qt unit tests.
 
 ## Layout
 
-- `src/makefile.unix` — Linux/macOS daemon
+- `src/makefile.unix` — Linux daemon
+- `src/makefile.osx` — macOS daemon (clang, `depends/prefix`)
 - `src/makefile.mingw` — Windows daemon (MinGW-w64)
 - `trinity-qt.pro` — Qt 5 GUI
-- `contrib/build-depends.sh` — zlib, OpenSSL 1.0.2u, Berkeley DB 4.8.30.NC, Boost 1.71
+- `contrib/build-depends.sh` — zlib, OpenSSL 1.0.2u, Berkeley DB 4.8.30.NC, Boost 1.71 (SHA-256 verified)
 - `contrib/patches/bdb-cxx11.diff` — renames BDB atomics that collide with C++11 / GCC builtins
 - `contrib/patches/boost-pthread-stack-min.diff` — glibc 2.34+ `PTHREAD_STACK_MIN` is not a preprocessor constant
+- `contrib/patches/bdb-mingw.diff` — MinGW pthread_t fixes for Berkeley DB 4.8
+- OpenSSL 1.0.2u Apple Silicon Configure targets are inserted by `contrib/build-depends.sh`
 
 ## License
 

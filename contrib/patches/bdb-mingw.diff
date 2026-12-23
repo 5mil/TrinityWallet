@@ -1,0 +1,54 @@
+MinGW pthread_t is a struct, so BDB 4.8 cannot pass 0 as a thread id.
+Use a zeroed db_threadid_t instead, matching later Berkeley DB releases.
+
+--- a/mutex/mut_failchk.c
++++ b/mutex/mut_failchk.c
+@@ -27,6 +27,8 @@
+ 	db_mutex_t i;
+ 	int ret;
+ 	char buf[DB_THREADID_STRLEN];
++	db_threadid_t unused;
++	memset(&unused, 0, sizeof(unused));
+ 
+ 	dbenv = env->dbenv;
+ 	mtxmgr = env->mutex_handle;
+@@ -50,11 +52,11 @@
+ 		 * we cannot reclaim the mutex if the process is still alive.
+ 		 */
+ 		if (dbenv->is_alive(
+-		    dbenv, mutexp->pid, 0, DB_MUTEX_PROCESS_ONLY))
++		    dbenv, mutexp->pid, unused, DB_MUTEX_PROCESS_ONLY))
+ 			continue;
+ 
+ 		__db_msg(env, "Freeing mutex for process: %s",
+-		    dbenv->thread_id_string(dbenv, mutexp->pid, 0, buf));
++		    dbenv->thread_id_string(dbenv, mutexp->pid, unused, buf));
+ 
+ 		/* Unlock and free the mutex. */
+ 		if (F_ISSET(mutexp, DB_MUTEX_LOCKED))
+--- a/dbreg/dbreg.c
++++ b/dbreg/dbreg.c
+@@ -680,6 +680,8 @@
+ 	LOG *lp;
+ 	int ret, t_ret;
+ 	char buf[DB_THREADID_STRLEN];
++	db_threadid_t unused;
++	memset(&unused, 0, sizeof(unused));
+ 
+ 	if ((dblp = env->lg_handle) == NULL)
+ 		return (0);
+@@ -691,12 +693,12 @@
+ 	MUTEX_LOCK(env, lp->mtx_filelist);
+ 	for (fnp = SH_TAILQ_FIRST(&lp->fq, __fname); fnp != NULL; fnp = nnp) {
+ 		nnp = SH_TAILQ_NEXT(fnp, q, __fname);
+-		if (dbenv->is_alive(dbenv, fnp->pid, 0, DB_MUTEX_PROCESS_ONLY))
++		if (dbenv->is_alive(dbenv, fnp->pid, unused, DB_MUTEX_PROCESS_ONLY))
+ 			continue;
+ 		MUTEX_LOCK(env, fnp->mutex);
+ 		__db_msg(env,
+ 		    "Freeing log information for process: %s, (ref %lu)",
+-		    dbenv->thread_id_string(dbenv, fnp->pid, 0, buf),
++		    dbenv->thread_id_string(dbenv, fnp->pid, unused, buf),
+ 		    (u_long)fnp->txn_ref);
+ 		if (fnp->txn_ref > 1 || F_ISSET(fnp, DB_FNAME_CLOSED)) {
+ 			if (!F_ISSET(fnp, DB_FNAME_CLOSED)) {

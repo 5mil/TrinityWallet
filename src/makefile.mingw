@@ -2,10 +2,10 @@
 # Distributed under the MIT/X11 software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
-# Makefile for the MinGW-w64 g++ toolchain (MSYS2 MinGW64 shell).
+# Makefile for the MinGW-w64 g++ toolchain (MSYS2 UCRT64 or MinGW64 shell).
 #
-# Build dependencies first (from the repository root, inside the MinGW64 shell):
-#   PREFIX=/mingw64 bash contrib/build-depends.sh
+# Build dependencies first (from the repository root, inside the UCRT64 shell):
+#   PREFIX="$PWD/depends/prefix" bash contrib/build-depends.sh
 # or point PREFIX at the prefix created by that script.
 #
 # Boost is expected as --layout=system (libboost_system.a, no -mgw suffix).
@@ -17,7 +17,7 @@ CC ?= gcc
 USE_UPNP:=-
 USE_IPV6:=1
 
-PREFIX ?= /mingw64
+PREFIX ?= /ucrt64
 DEPSDIR ?= $(PREFIX)
 BOOST_SUFFIX ?=
 
@@ -45,9 +45,10 @@ DEFS=-D_MT -DWIN32 -D_WINDOWS -DBOOST_THREAD_USE_LIB -DBOOST_SPIRIT_THREADSAFE
 DEBUGFLAGS=-g
 CFLAGS=-mthreads -O2 -std=gnu++11 -Wall -Wextra -Wformat -Wformat-security -Wno-unused-parameter \
     -Wno-deprecated-declarations $(DEBUGFLAGS) $(DEFS) $(INCLUDEPATHS)
-# ASLR, DEP, large address aware. Static libgcc/libstdc++ so the exe runs
+# ASLR and DEP. --large-address-aware is a 32-bit flag and current
+# MinGW ld rejects it. Static libgcc/libstdc++ so the exe runs
 # outside the MSYS2 environment.
-LDFLAGS=-Wl,--dynamicbase -Wl,--nxcompat -Wl,--large-address-aware -static-libgcc -static-libstdc++
+LDFLAGS=-Wl,--dynamicbase -Wl,--nxcompat -static-libgcc -static-libstdc++
 
 TESTDEFS = -DTEST_DATA_DIR=$(abspath test/data)
 
@@ -133,7 +134,10 @@ test check: test_trinity.exe FORCE
 #
 DEFS += $(addprefix -I,$(CURDIR)/leveldb/include)
 DEFS += $(addprefix -I,$(CURDIR)/leveldb/helpers)
-LIBS += $(CURDIR)/leveldb/libmemenv.a
+# Archives must follow the objects that reference them. MinGW ld scans
+# static libraries once, left to right. shlwapi is repeated after LevelDB
+# because env_win.cc calls PathFileExistsW.
+LIBS += $(CURDIR)/leveldb/libleveldb.a $(CURDIR)/leveldb/libmemenv.a -lshlwapi
 
 leveldb/libleveldb.a:
 	cd leveldb && $(MAKE) CC=$(CC) CXX=$(CXX) OPT="$(CFLAGS)" TARGET_OS=NATIVE_WINDOWS libleveldb.a libmemenv.a && cd ..
@@ -141,9 +145,11 @@ leveldb/libleveldb.a:
 
 
 obj/%.o: %.cpp $(HEADERS)
+	@mkdir -p $(dir $@) obj-test
 	$(CXX) -c $(CFLAGS) -o $@ $<
 
 obj/%.o: %.c $(HEADERS)
+	@mkdir -p $(dir $@)
 	$(CXX) -c $(CFLAGS) -fpermissive -o $@ $<
 
 trinityd.exe: $(OBJS:obj/%=obj/%)
@@ -152,9 +158,10 @@ trinityd.exe: $(OBJS:obj/%=obj/%)
 TESTOBJS := $(patsubst test/%.cpp,obj-test/%.o,$(wildcard test/*.cpp))
 
 obj-test/%.o: test/%.cpp $(HEADERS)
+	@mkdir -p $(dir $@)
 	$(CXX) -c $(TESTDEFS) $(CFLAGS) -o $@ $<
 
-test_trinity.exe: $(TESTOBJS) $(filter-out obj/init.o obj/trinityd.o,$(OBJS:obj/%=obj/%))
+test_trinity.exe: $(TESTOBJS) $(filter-out obj/init.o obj/bitcoind.o,$(OBJS:obj/%=obj/%))
 	$(CXX) $(CFLAGS) $(LDFLAGS) -o $@ $(LIBPATHS) $^ -lboost_unit_test_framework$(BOOST_SUFFIX) $(LIBS)
 
 clean:
