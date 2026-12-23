@@ -9,7 +9,8 @@ int main(int argc, char *argv[])
     bool fInvalid = false;
 
     URITests test1;
-    if (QTest::qExec(&test1) != 0)
+    // Pass argv so Qt Test honors -o and writes the result file.
+    if (QTest::qExec(&test1, argc, argv) != 0)
         fInvalid = true;
 
     return fInvalid;

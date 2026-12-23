@@ -191,6 +191,7 @@ jobs:
             trinity-qt.pro
           make -f Makefile.qt -j"$(nproc)"
           export QT_QPA_PLATFORM=offscreen
+          export QT_PLUGIN_PATH="/ucrt64/share/qt5/plugins"
           export PATH="/ucrt64/bin:$PATH"
           test_bin=""
           if [ -f ./release/trinity-qt_test.exe ]; then
@@ -201,9 +202,17 @@ jobs:
             echo "trinity-qt_test.exe was not built"
             exit 1
           fi
-          "$test_bin" -o qt-unit-tests.txt,txt
-          cat qt-unit-tests.txt
-          grep -q "Totals:" qt-unit-tests.txt
+          set +e
+          "$test_bin" -o "$PWD/qt-unit-tests.txt,txt" | tee qt-unit-tests-stdout.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ -f qt-unit-tests.txt ]; then
+            cat qt-unit-tests.txt
+          fi
+          if [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          grep -q "Totals:" qt-unit-tests.txt || grep -q "Totals:" qt-unit-tests-stdout.txt
 
   macos:
     name: macOS
