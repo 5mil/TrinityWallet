@@ -177,7 +177,9 @@ jobs:
 
   macos:
     name: macOS
-    runs-on: macos-latest
+    # macos-latest jobs on this repo have been cancelled while queued.
+    # macos-15 still has a Homebrew qt@5 bottle and is the previous GA image.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
