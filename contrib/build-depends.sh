@@ -13,8 +13,8 @@
 #   bash contrib/build-depends.sh
 #   make -j"$(sysctl -n hw.ncpu)"
 #
-# Windows (MSYS2, "MinGW64" shell, not the MSYS shell):
-#   pacman -S --needed base-devel mingw-w64-x86_64-toolchain
+# Windows (MSYS2 UCRT64 shell; MINGW64 no longer ships Qt 5):
+#   pacman -S --needed base-devel mingw-w64-ucrt-x86_64-toolchain
 #   PREFIX="$PWD/depends/prefix" bash contrib/build-depends.sh
 #   make -C src -f makefile.mingw -j"$(nproc)" PREFIX="$PWD/depends/prefix"
 #
@@ -156,7 +156,7 @@ build_openssl() {
     (
         cd "$SRC/openssl-1.0.2u"
         case "${MSYSTEM:-}" in
-            MINGW64) target=mingw64 ;;
+            MINGW64|UCRT64|CLANG64) target=mingw64 ;;
             MINGW32) target=mingw ;;
             *) target="" ;;
         esac

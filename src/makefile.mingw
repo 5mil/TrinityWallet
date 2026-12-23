@@ -2,10 +2,10 @@
 # Distributed under the MIT/X11 software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
-# Makefile for the MinGW-w64 g++ toolchain (MSYS2 MinGW64 shell).
+# Makefile for the MinGW-w64 g++ toolchain (MSYS2 UCRT64 or MinGW64 shell).
 #
-# Build dependencies first (from the repository root, inside the MinGW64 shell):
-#   PREFIX=/mingw64 bash contrib/build-depends.sh
+# Build dependencies first (from the repository root, inside the UCRT64 shell):
+#   PREFIX="$PWD/depends/prefix" bash contrib/build-depends.sh
 # or point PREFIX at the prefix created by that script.
 #
 # Boost is expected as --layout=system (libboost_system.a, no -mgw suffix).
@@ -17,7 +17,7 @@ CC ?= gcc
 USE_UPNP:=-
 USE_IPV6:=1
 
-PREFIX ?= /mingw64
+PREFIX ?= /ucrt64
 DEPSDIR ?= $(PREFIX)
 BOOST_SUFFIX ?=
 

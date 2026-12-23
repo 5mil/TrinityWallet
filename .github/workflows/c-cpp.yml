@@ -86,7 +86,7 @@ jobs:
           xvfb-run -a ./trinity-qt_test
 
   windows:
-    name: Windows MSYS2 MinGW64
+    name: Windows MSYS2 UCRT64
     runs-on: windows-latest
     defaults:
       run:
@@ -96,7 +96,7 @@ jobs:
 
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
             git
@@ -105,14 +105,15 @@ jobs:
             perl
             patch
             tar
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-qt5
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-qt5-base
+            mingw-w64-ucrt-x86_64-qt5-tools
 
       - name: cache depends/prefix
         uses: actions/cache@v4
         with:
           path: depends/prefix
-          key: depends-windows-mingw64-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
+          key: depends-windows-ucrt64-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
 
       - name: build bundled dependencies
         run: |
@@ -168,7 +169,11 @@ jobs:
             OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
             trinity-qt.pro
           mingw32-make -f Makefile.qt -j"$(nproc)"
-          ./release/trinity-qt_test.exe || ./trinity-qt_test.exe
+          if [ -x ./release/trinity-qt_test.exe ]; then
+            ./release/trinity-qt_test.exe
+          else
+            ./trinity-qt_test.exe
+          fi
 
   macos:
     name: macOS
