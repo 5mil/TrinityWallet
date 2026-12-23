@@ -7,6 +7,7 @@
 #include "walletframe.h"
 #include "bitcoingui.h"
 #include "walletstack.h"
+#include "walletview.h"
 
 #include <QHBoxLayout>
 #include <QMessageBox>
@@ -66,6 +67,14 @@ void WalletFrame::showOutOfSyncWarning(bool fShow)
         return;
     }
     walletStack->showOutOfSyncWarning(fShow);
+}
+
+WalletModel *WalletFrame::currentWalletModel() const
+{
+    if (!walletStack)
+        return 0;
+    WalletView *view = qobject_cast<WalletView*>(walletStack->currentWidget());
+    return view ? view->getWalletModel() : 0;
 }
 
 void WalletFrame::gotoOverviewPage()

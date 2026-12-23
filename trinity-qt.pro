@@ -154,12 +154,16 @@ HEADERS += src/qt/bitcoingui.h \
     src/qt/transactiontablemodel.h \
     src/qt/addresstablemodel.h \
     src/qt/optionsdialog.h \
+    src/qt/coincontroldialog.h \
+    src/qt/coincontroltreewidget.h \
     src/qt/sendcoinsdialog.h \
     src/qt/addressbookpage.h \
     src/qt/signverifymessagedialog.h \
     src/qt/aboutdialog.h \
     src/qt/editaddressdialog.h \
     src/qt/bitcoinaddressvalidator.h \
+    src/qt/gamifiedminingdialog.h \
+    src/fees.h \
     src/alert.h \
     src/addrman.h \
     src/base58.h \
@@ -258,6 +262,8 @@ SOURCES += src/qt/bitcoin.cpp \
     src/qt/aboutdialog.cpp \
     src/qt/editaddressdialog.cpp \
     src/qt/bitcoinaddressvalidator.cpp \
+    src/qt/gamifiedminingdialog.cpp \
+    src/fees.cpp \
     src/alert.cpp \
     src/chainparams.cpp \
     src/version.cpp \

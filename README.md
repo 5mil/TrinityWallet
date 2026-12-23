@@ -10,6 +10,19 @@ proof-of-work algorithms (SHA256d, scrypt, Groestl) and random subsidy rule.
 
 `TrinityWallet` / `trinity-qt` speak the Trinity protocol. They are not a new coin.
 
+## Wallet update
+
+This tree includes the non-consensus wallet update from
+[5mil/Trinity](https://github.com/5mil/Trinity) branch `copilot/upgrade-nonconsensus-logic`
+(December 2025). Block and transaction rules are the same.
+
+- Categorized logging: `trinityd -debug=net` or `-debug=net,mempool`. `LogPrintf` always logs.
+- `estimatefee <blocks>` and `estimatepriority <blocks>` on RPC.
+- Coin control can set a confirmation target or a custom fee rate.
+- Qt menu **Settings → Solo Mining Adventure**: hardware profile, three algorithms, block odds, and a warning before `setgenerate`.
+
+`NON_CONSENSUS_UPGRADES.md` is the original write-up of those changes.
+
 ## What you get
 
 | Binary | Role |

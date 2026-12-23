@@ -48,6 +48,7 @@ public:
         functionality.
     */
     void setWalletModel(WalletModel *walletModel);
+    WalletModel *getWalletModel() const { return walletModel; }
 
     bool handleURI(const QString &uri);
 

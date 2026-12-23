@@ -33,6 +33,8 @@ public:
 
     void showOutOfSyncWarning(bool fShow);
 
+    WalletModel *currentWalletModel() const;
+
 private:
     BitcoinGUI *gui;
     ClientModel *clientModel;
