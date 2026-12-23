@@ -124,7 +124,7 @@ class TxPriorityCompare
     bool byFee;
 public:
     TxPriorityCompare(bool _byFee) : byFee(_byFee) { }
-    bool operator()(const TxPriority& a, const TxPriority& b)
+    bool operator()(const TxPriority& a, const TxPriority& b) const
     {
         if (byFee)
         {

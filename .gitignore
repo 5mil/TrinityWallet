@@ -33,6 +33,12 @@ build
 # Built dependencies (see contrib/build-depends.sh). Not part of the source tree.
 depends/
 
+# qmake output; the checked-in Makefile builds the daemon.
+Makefile.qt
+Makefile.Debug
+Makefile.Release
+.qmake.stash
+
 # LevelDB / daemon build products
 src/leveldb/**/*.o
 src/leveldb/*.a
@@ -40,4 +46,8 @@ src/leveldb/build_config.mk
 src/obj/build.h
 src/obj/*.P
 src/obj/*.d
+src/obj-test/*.P
+src/obj-test/*.d
+src/obj-test/*.o
+
 

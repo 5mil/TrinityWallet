@@ -141,9 +141,11 @@ leveldb/libleveldb.a:
 
 
 obj/%.o: %.cpp $(HEADERS)
+	@mkdir -p $(dir $@) obj-test
 	$(CXX) -c $(CFLAGS) -o $@ $<
 
 obj/%.o: %.c $(HEADERS)
+	@mkdir -p $(dir $@)
 	$(CXX) -c $(CFLAGS) -fpermissive -o $@ $<
 
 trinityd.exe: $(OBJS:obj/%=obj/%)
@@ -152,9 +154,10 @@ trinityd.exe: $(OBJS:obj/%=obj/%)
 TESTOBJS := $(patsubst test/%.cpp,obj-test/%.o,$(wildcard test/*.cpp))
 
 obj-test/%.o: test/%.cpp $(HEADERS)
+	@mkdir -p $(dir $@)
 	$(CXX) -c $(TESTDEFS) $(CFLAGS) -o $@ $<
 
-test_trinity.exe: $(TESTOBJS) $(filter-out obj/init.o obj/trinityd.o,$(OBJS:obj/%=obj/%))
+test_trinity.exe: $(TESTOBJS) $(filter-out obj/init.o obj/bitcoind.o,$(OBJS:obj/%=obj/%))
 	$(CXX) $(CFLAGS) $(LDFLAGS) -o $@ $(LIBPATHS) $^ -lboost_unit_test_framework$(BOOST_SUFFIX) $(LIBS)
 
 clean:

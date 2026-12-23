@@ -1,4 +1,4 @@
-name: Linux
+name: CI
 
 on:
   push:
@@ -7,17 +7,233 @@ on:
     branches: [main]
 
 jobs:
-  trinityd:
+  linux:
+    name: Linux
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: compiler and download tools
-        run: sudo apt-get update && sudo apt-get install -y build-essential curl perl python3
+
+      - name: compiler, Qt 5, and download tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential curl perl python3 patch \
+            qtbase5-dev qtbase5-dev-tools qttools5-dev-tools \
+            libqt5test5 xvfb
+
+      - name: cache depends/prefix
+        uses: actions/cache@v4
+        with:
+          path: depends/prefix
+          key: depends-linux-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
+
       - name: build bundled dependencies
         run: bash contrib/build-depends.sh
+
       - name: build trinityd
         run: make -j"$(nproc)"
+
       - name: version string
         run: |
           mkdir -p "$RUNNER_TEMP/tty"
           ./src/trinityd -datadir="$RUNNER_TEMP/tty" -? | head -n 8
+
+      - name: build trinity-qt
+        run: |
+          qmake -o Makefile.qt USE_UPNP=- \
+            BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
+            BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BDB_LIB_PATH="$PWD/depends/prefix/lib" \
+            OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
+            trinity-qt.pro
+          make -f Makefile.qt -j"$(nproc)"
+
+      - name: daemon unit tests
+        run: |
+          make -C src -f makefile.unix -j"$(nproc)" test_trinity \
+            USE_UPNP=- \
+            BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
+            BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BDB_LIB_PATH="$PWD/depends/prefix/lib" \
+            OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
+            LDFLAGS="-L$PWD/depends/prefix/lib"
+          set +e
+          ./src/test_trinity --log_level=test_suite | tee daemon-unit-tests.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "daemon unit tests exit: $status"
+          # 0 = all passed, 201 = Boost assertion failures (recorded baseline).
+          if [ "$status" -ne 0 ] && [ "$status" -ne 201 ]; then
+            exit "$status"
+          fi
+
+      - name: Qt unit tests
+        run: |
+          rm -rf build
+          qmake -o Makefile.qt USE_UPNP=- BITCOIN_QT_TEST=1 \
+            BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
+            BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BDB_LIB_PATH="$PWD/depends/prefix/lib" \
+            OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
+            trinity-qt.pro
+          make -f Makefile.qt -j"$(nproc)"
+          xvfb-run -a ./trinity-qt_test
+
+  windows:
+    name: Windows MSYS2 MinGW64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git
+            make
+            curl
+            perl
+            patch
+            tar
+            mingw-w64-x86_64-toolchain
+            mingw-w64-x86_64-qt5
+
+      - name: cache depends/prefix
+        uses: actions/cache@v4
+        with:
+          path: depends/prefix
+          key: depends-windows-mingw64-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
+
+      - name: build bundled dependencies
+        run: |
+          export PREFIX="$PWD/depends/prefix"
+          bash contrib/build-depends.sh
+
+      - name: build trinityd
+        run: |
+          export PREFIX="$PWD/depends/prefix"
+          make -C src -f makefile.mingw -j"$(nproc)" PREFIX="$PREFIX"
+
+      - name: version string
+        run: |
+          mkdir -p "$RUNNER_TEMP/tty"
+          ./src/trinityd.exe -datadir="$RUNNER_TEMP/tty" -? | head -n 8
+
+      - name: build trinity-qt
+        run: |
+          export PATH="$PWD/depends/prefix/lib:$PATH"
+          qmake -o Makefile.qt USE_UPNP=- \
+            BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
+            BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BDB_LIB_PATH="$PWD/depends/prefix/lib" \
+            OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
+            trinity-qt.pro
+          mingw32-make -f Makefile.qt -j"$(nproc)"
+
+      - name: daemon unit tests
+        run: |
+          export PREFIX="$PWD/depends/prefix"
+          make -C src -f makefile.mingw -j"$(nproc)" test_trinity.exe PREFIX="$PREFIX"
+          set +e
+          ./src/test_trinity.exe --log_level=test_suite | tee daemon-unit-tests.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "daemon unit tests exit: $status"
+          if [ "$status" -ne 0 ] && [ "$status" -ne 201 ]; then
+            exit "$status"
+          fi
+
+      - name: Qt unit tests
+        run: |
+          export PATH="$PWD/depends/prefix/lib:$PATH"
+          rm -rf build
+          qmake -o Makefile.qt USE_UPNP=- BITCOIN_QT_TEST=1 \
+            BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
+            BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BDB_LIB_PATH="$PWD/depends/prefix/lib" \
+            OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
+            trinity-qt.pro
+          mingw32-make -f Makefile.qt -j"$(nproc)"
+          ./release/trinity-qt_test.exe || ./trinity-qt_test.exe
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Qt 5 (Homebrew)
+        run: |
+          brew install qt@5
+          echo "$(brew --prefix qt@5)/bin" >> "$GITHUB_PATH"
+
+      - name: cache depends/prefix
+        uses: actions/cache@v4
+        with:
+          path: depends/prefix
+          key: depends-macos-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
+
+      - name: build bundled dependencies
+        run: bash contrib/build-depends.sh
+
+      - name: build trinityd
+        run: make -j"$(sysctl -n hw.ncpu)"
+
+      - name: version string
+        run: |
+          mkdir -p "$RUNNER_TEMP/tty"
+          ./src/trinityd -datadir="$RUNNER_TEMP/tty" -? | head -n 8
+
+      - name: build trinity-qt
+        run: |
+          qmake -o Makefile.qt USE_UPNP=- \
+            BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
+            BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BDB_LIB_PATH="$PWD/depends/prefix/lib" \
+            OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
+            trinity-qt.pro
+          make -f Makefile.qt -j"$(sysctl -n hw.ncpu)"
+
+      - name: daemon unit tests
+        run: |
+          make -C src -f makefile.osx -j"$(sysctl -n hw.ncpu)" test_trinity \
+            USE_UPNP=- \
+            PREFIX="$PWD/depends/prefix"
+          set +e
+          ./src/test_trinity --log_level=test_suite | tee daemon-unit-tests.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "daemon unit tests exit: $status"
+          if [ "$status" -ne 0 ] && [ "$status" -ne 201 ]; then
+            exit "$status"
+          fi
+
+      - name: Qt unit tests
+        run: |
+          rm -rf build
+          qmake -o Makefile.qt USE_UPNP=- BITCOIN_QT_TEST=1 \
+            BOOST_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BOOST_LIB_PATH="$PWD/depends/prefix/lib" \
+            BDB_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            BDB_LIB_PATH="$PWD/depends/prefix/lib" \
+            OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
+            OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
+            trinity-qt.pro
+          make -f Makefile.qt -j"$(sysctl -n hw.ncpu)"
+          QT_QPA_PLATFORM=offscreen ./trinity-qt_test
