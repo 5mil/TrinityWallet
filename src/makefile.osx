@@ -118,6 +118,9 @@ all: trinityd
 test check: test_trinity FORCE
 	./test_trinity
 
+# Keep the root Makefile's CXXFLAGS= from overriding LevelDB's own flags.
+# Without this, the sub-make compiles db/builder.cc with no -I and fails.
+MAKEOVERRIDES =
 LIBS += $(CURDIR)/leveldb/libleveldb.a $(CURDIR)/leveldb/libmemenv.a
 DEFS += $(addprefix -I,$(CURDIR)/leveldb/include)
 DEFS += $(addprefix -I,$(CURDIR)/leveldb/helpers)

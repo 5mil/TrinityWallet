@@ -161,7 +161,7 @@ jobs:
             OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
             OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
             trinity-qt.pro
-          mingw32-make -f Makefile.qt -j"$(nproc)"
+          make -f Makefile.qt -j"$(nproc)"
 
       - name: daemon unit tests
         run: |
@@ -188,7 +188,7 @@ jobs:
             OPENSSL_INCLUDE_PATH="$PWD/depends/prefix/include" \
             OPENSSL_LIB_PATH="$PWD/depends/prefix/lib" \
             trinity-qt.pro
-          mingw32-make -f Makefile.qt -j"$(nproc)"
+          make -f Makefile.qt -j"$(nproc)"
           export QT_QPA_PLATFORM=offscreen
           if [ -x ./release/trinity-qt_test.exe ]; then
             ./release/trinity-qt_test.exe
