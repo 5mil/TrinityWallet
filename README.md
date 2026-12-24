@@ -37,7 +37,7 @@ The user-agent is `TrinityWallet` 1.1.0. The protocol version is still 70001.
 
 The code still needs the libraries it was written against:
 
-- **OpenSSL 1.0.2** — `CBigNum` publicly inherits OpenSSL's `BIGNUM`, which stopped being a usable base class in OpenSSL 1.1. 1.0.2 is end-of-life. Do not expose the RPC port. The daemon's default is localhost only.
+- **OpenSSL 3.5 LTS** — `CBigNum` wraps an opaque `BIGNUM`. Hash160 uses a self-contained RIPEMD-160 so OpenSSL 3's legacy provider is not required. Do not expose the RPC port. The daemon's default is localhost only.
 - **Berkeley DB 4.8** — wallet file format. A later BDB will not open these wallets.
 - **Boost 1.71** — filesystem, program_options, system, thread, chrono.
 - **zlib**
@@ -102,9 +102,9 @@ mingw32-make -f Makefile.qt -j"$(nproc)"
 ## macOS
 
 Install the Xcode command-line tools (`xcode-select --install`) and Homebrew Qt 5.
-The dependency script builds zlib, OpenSSL 1.0.2, Berkeley DB 4.8 and Boost 1.71
-with clang into `depends/prefix`. Apple Silicon uses a `darwin64-arm64-cc`
-OpenSSL target (no assembly) and forces Boost to emit arm64 objects.
+The dependency script builds zlib, OpenSSL 3.5, Berkeley DB 4.8 and Boost 1.71
+with clang into `depends/prefix`. Apple Silicon uses OpenSSL's native
+`darwin64-arm64-cc` target and forces Boost to emit arm64 objects.
 
 ```bash
 bash contrib/build-depends.sh
@@ -161,11 +161,11 @@ GitHub Actions builds `trinityd` and `trinity-qt` on Linux, Windows (MSYS2 UCRT6
 - `src/makefile.osx` — macOS daemon (clang, `depends/prefix`)
 - `src/makefile.mingw` — Windows daemon (MinGW-w64)
 - `trinity-qt.pro` — Qt 5 GUI
-- `contrib/build-depends.sh` — zlib, OpenSSL 1.0.2u, Berkeley DB 4.8.30.NC, Boost 1.71 (SHA-256 verified)
+- `contrib/build-depends.sh` — zlib, OpenSSL 3.5.10, Berkeley DB 4.8.30.NC, Boost 1.71 (SHA-256 verified)
 - `contrib/patches/bdb-cxx11.diff` — renames BDB atomics that collide with C++11 / GCC builtins
 - `contrib/patches/boost-pthread-stack-min.diff` — glibc 2.34+ `PTHREAD_STACK_MIN` is not a preprocessor constant
 - `contrib/patches/bdb-mingw.diff` — MinGW pthread_t fixes for Berkeley DB 4.8
-- OpenSSL 1.0.2u Apple Silicon Configure targets are inserted by `contrib/build-depends.sh`
+- `src/ripemd160.cpp` — self-contained RIPEMD-160 for Hash160 / OP_RIPEMD160
 
 ## License
 

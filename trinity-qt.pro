@@ -179,6 +179,7 @@ HEADERS += src/qt/bitcoingui.h \
     src/sync.h \
     src/util.h \
     src/hash.h \
+    src/ripemd160.h \
     src/uint256.h \
     src/serialize.h \
     src/core.h \
@@ -275,6 +276,7 @@ SOURCES += src/qt/bitcoin.cpp \
     src/sync.cpp \
     src/util.cpp \
     src/hash.cpp \
+    src/ripemd160.cpp \
     src/netbase.cpp \
     src/key.cpp \
     src/script.cpp \

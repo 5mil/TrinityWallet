@@ -9,7 +9,7 @@
 #include "serialize.h"
 
 #include <openssl/sha.h>
-#include <openssl/ripemd.h>
+#include "ripemd160.h"
 #include <vector>
 
 template<typename T1>
@@ -112,7 +112,7 @@ inline uint160 Hash160(const T1 pbegin, const T1 pend)
     uint256 hash1;
     SHA256((pbegin == pend ? pblank : (unsigned char*)&pbegin[0]), (pend - pbegin) * sizeof(pbegin[0]), (unsigned char*)&hash1);
     uint160 hash2;
-    RIPEMD160((unsigned char*)&hash1, sizeof(hash1), (unsigned char*)&hash2);
+    RIPEMD160_Self((unsigned char*)&hash1, sizeof(hash1), (unsigned char*)&hash2);
     return hash2;
 }
 
