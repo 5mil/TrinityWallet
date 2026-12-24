@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the libraries TrinityWallet still requires, from source.
 #
-# OpenSSL 1.0.2, Berkeley DB 4.8 and Boost 1.71 match the Bitcoin 0.8-era
-# code (CBigNum inherits BIGNUM; the wallet database format is BDB 4.8).
-# They are installed into $PREFIX (default: <repo>/depends/prefix).
+# OpenSSL 3.5 LTS, Berkeley DB 4.8 and Boost 1.71 are installed into
+# $PREFIX (default: <repo>/depends/prefix). CBigNum no longer inherits
+# OpenSSL's BIGNUM; the wallet database format remains BDB 4.8.
 #
 # Linux:
 #   bash contrib/build-depends.sh
@@ -52,9 +52,10 @@ fi
 
 ZLIB_URL="https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
 ZLIB_SHA256="9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
-OPENSSL_URL="https://www.openssl.org/source/old/1.0.2/openssl-1.0.2u.tar.gz"
-OPENSSL_MIRROR="https://github.com/openssl/openssl/releases/download/OpenSSL_1_0_2u/openssl-1.0.2u.tar.gz"
-OPENSSL_SHA256="ecd0c6ffb493dd06707d38b14bb4d8c2288bb7033735606569d8f90f89669d16"
+OPENSSL_VERSION="3.5.10"
+OPENSSL_URL="https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz"
+OPENSSL_MIRROR="https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz"
+OPENSSL_SHA256="809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
 BDB_URL="https://download.oracle.com/berkeley-db/db-4.8.30.NC.tar.gz"
 BDB_SHA256="12edc0df75bf9abd7f82f821795bcee50f42cb2e5f76a6a281b85732798364ef"
 BOOST_URL="https://archives.boost.io/release/1.71.0/source/boost_1_71_0.tar.bz2"
@@ -148,37 +149,40 @@ build_zlib() {
 
 build_openssl() {
     [ -f "$PREFIX/lib/libssl.a" ] && [ -f "$PREFIX/include/openssl/ssl.h" ] && [ -f "$PREFIX/.stamp-openssl" ] && return 0
-    fetch "$OPENSSL_URL" "$SRC/openssl-1.0.2u.tar.gz" "$OPENSSL_SHA256" "$OPENSSL_MIRROR"
-    rm -rf "$SRC/openssl-1.0.2u"
-    untar "$SRC/openssl-1.0.2u.tar.gz" "$SRC"
+    fetch "$OPENSSL_URL" "$SRC/openssl-${OPENSSL_VERSION}.tar.gz" "$OPENSSL_SHA256" "$OPENSSL_MIRROR"
+    rm -rf "$SRC/openssl-${OPENSSL_VERSION}"
+    untar "$SRC/openssl-${OPENSSL_VERSION}.tar.gz" "$SRC"
     local ospfx target
     ospfx="$(openssl_prefix "$PREFIX")"
     (
-        cd "$SRC/openssl-1.0.2u"
+        cd "$SRC/openssl-${OPENSSL_VERSION}"
         case "${MSYSTEM:-}" in
             MINGW64|UCRT64|CLANG64) target=mingw64 ;;
             MINGW32) target=mingw ;;
             *) target="" ;;
         esac
+        # --libdir=lib keeps 64-bit Linux from installing into lib64, which
+        # the daemon and Qt makefiles do not search.
+        openssl_opts=(
+            --prefix="$ospfx"
+            --openssldir="$ospfx/ssl"
+            --libdir=lib
+            no-shared
+            no-tests
+            -fPIC
+        )
         if [ -n "$target" ]; then
-            perl ./Configure "$target" --prefix="$ospfx" --openssldir="$ospfx/ssl" no-shared no-zlib no-ssl2 no-ssl3 -fPIC
+            perl ./Configure "$target" "${openssl_opts[@]}"
         elif [ "$UNAME_S" = "Darwin" ]; then
-            if ! grep -q 'darwin64-arm64-cc' Configure; then
-                # Insert Apple Silicon targets next to the existing darwin64 lines.
-                # A context diff is brittle here because Configure escapes $(SHLIB_*).
-                perl -i -pe 'if (/^"darwin64-x86_64-cc"/ && !$done++) { $_ .= qq{"darwin64-arm64-cc","cc:-arch arm64 -O3 -DL_ENDIAN -Wall::-D_REENTRANT:MACOSX:-Wl,-search_paths_first%:SIXTY_FOUR_BIT_LONG RC4_CHUNK DES_INT DES_UNROLL:\${no_asm}:dlfcn:darwin-shared:-fPIC -fno-common:-arch arm64 -dynamiclib:.\\\$(SHLIB_MAJOR).\\\$(SHLIB_MINOR).dylib",\n} }' Configure
-                perl -i -pe 'if (/^"debug-darwin64-x86_64-cc"/ && !$done++) { $_ .= qq{"debug-darwin64-arm64-cc","cc:-arch arm64 -ggdb -g2 -O0 -DL_ENDIAN -Wall::-D_REENTRANT:MACOSX:-Wl,-search_paths_first%:SIXTY_FOUR_BIT_LONG RC4_CHUNK DES_INT DES_UNROLL:\${no_asm}:dlfcn:darwin-shared:-fPIC -fno-common:-arch arm64 -dynamiclib:.\\\$(SHLIB_MAJOR).\\\$(SHLIB_MINOR).dylib",\n} }' Configure
-            fi
             if [ "$UNAME_M" = "arm64" ]; then
-                perl ./Configure darwin64-arm64-cc --prefix="$ospfx" --openssldir="$ospfx/ssl" no-shared no-zlib no-ssl2 no-ssl3 no-asm -fPIC
+                perl ./Configure darwin64-arm64-cc "${openssl_opts[@]}"
             else
-                perl ./Configure darwin64-x86_64-cc --prefix="$ospfx" --openssldir="$ospfx/ssl" no-shared no-zlib no-ssl2 no-ssl3 -fPIC
+                perl ./Configure darwin64-x86_64-cc "${openssl_opts[@]}"
             fi
         else
-            ./config --prefix="$ospfx" --openssldir="$ospfx/ssl" no-shared no-zlib no-ssl2 no-ssl3 -fPIC
+            ./Configure "${openssl_opts[@]}"
         fi
-        # 1.0.2's Makefile does not like a parallel build.
-        make CC="$CC $C_RELAX"
+        make -j"$JOBS"
         make install_sw
     )
     touch "$PREFIX/.stamp-openssl"

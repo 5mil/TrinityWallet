@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, cursor/phase0-stabilize-ci-0a32]
+    branches: [main, cursor/phase0-stabilize-ci-0a32, cursor/phase1a-core-wallet-mining-security-f2ee]
 
 jobs:
   linux:
@@ -25,7 +25,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: depends/prefix
-          key: depends-linux-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
+          key: depends-linux-openssl3-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
 
       - name: build bundled dependencies
         run: bash contrib/build-depends.sh
@@ -122,7 +122,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: depends/prefix
-          key: depends-windows-ucrt64-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
+          key: depends-windows-ucrt64-openssl3-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
 
       - name: build bundled dependencies
         run: |
@@ -231,7 +231,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: depends/prefix
-          key: depends-macos-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
+          key: depends-macos-openssl3-${{ hashFiles('contrib/build-depends.sh', 'contrib/patches/**') }}
 
       - name: build bundled dependencies
         run: bash contrib/build-depends.sh
